@@ -142,6 +142,9 @@
 │   │   ├── fastapi/                             # Mecanismo de entrega Web
 │   │   │   ├── routers/                         # Endpoints REST delgados (Thin Controllers)
 │   │   │   └── dependencies.py                  # Inyección de dependencias (Depends)
+│   │   ├── cli/                                 # Puntos de entrada por línea de comandos (argparse, sys.argv)
+│   │   │   ├── __init__.py                      # (0 bytes obligatorio)
+│   │   │   └── {nombre_cli}.py                  # def main(argv: list[str] | None = None) -> int; delega en adapters/controllers/
 │   │   ├── {orm_driver_dir}/                    # Persistencia concreta (ej. sqlalchemy)
 │   │   │   ├── models/                          # DeclarativeBase y esquemas de tablas
 │   │   │   └── repositories/                    # Implementaciones concretas de domain/.../repositories.py
