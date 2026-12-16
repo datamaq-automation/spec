@@ -244,6 +244,15 @@
 
 ---
 
+#### División de archivo a carpeta (más de 400 líneas)
+
+Cuando un archivo supera las 400 líneas, se convierte en una carpeta del mismo nombre (`services.py` → `services/`), con un `__init__.py` de 0 bytes y archivos por tema con nombres descriptivos, sin subcarpetas.
+
+* **Aplica a:** los archivos de `domain/{bounded_context}/` (`entities`, `value_objects`, `services`, `repositories`, `ports`, `events`, `exceptions`) y a `infrastructure/fastapi/dependencies.py` (→ `dependencies/`, un archivo por contexto).
+* **No aplica a:** `application/` ni `adapters/`, que ya son carpetas con un concepto por archivo.
+
+---
+
 ### 4.4. Las Siete Reglas Innegociables de Arquitectura
 
 1. **Regla de Dependencia de Capas (Validada por AST):**
