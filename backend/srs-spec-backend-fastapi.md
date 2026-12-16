@@ -248,6 +248,7 @@
 
 Cuando un archivo supera las 400 líneas, se convierte en una carpeta del mismo nombre (`services.py` → `services/`), con un `__init__.py` de 0 bytes y archivos por tema con nombres descriptivos, sin subcarpetas.
 
+* **Cómo se cuenta:** con el criterio de `tests/test_god_components.py` (`count_lines`): no cuentan las líneas vacías ni las que empiezan con `#`; los docstrings sí cuentan.
 * **Aplica a:** los archivos de `domain/{bounded_context}/` (`entities`, `value_objects`, `services`, `repositories`, `ports`, `events`, `exceptions`) y a `infrastructure/fastapi/dependencies.py` (→ `dependencies/`, un archivo por contexto).
 * **No aplica a:** `application/` ni `adapters/`, que ya son carpetas con un concepto por archivo.
 
