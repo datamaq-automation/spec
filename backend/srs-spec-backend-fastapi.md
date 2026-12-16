@@ -301,7 +301,7 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 2. **`test_no_raw_sql_formatting`:** Prohíbe concatenación de strings o f-strings en `text(...)` para mitigar vectores de SQL Injection (OWASP).
 3. **`test_no_os_environ_direct_access`:** Prohíbe el acceso directo a `os.environ` u `os.getenv` fuera de `src/infrastructure/settings/config.py`.
 4. **`test_domain_isolation`:** Garantiza que el Core de Dominio (`src/domain`) sea 100% puro y no importe frameworks ni librerías de I/O.
-5. **`test_application_and_adapters_layers`:** Valida la regla de dependencia de capas (Application desacoplada, Adapters agnósticos y Thin Controllers sin acceso a ORMs).
+5. **`test_application_and_adapters_layers`:** Valida la regla de dependencia de capas (Application desacoplada y Thin Controllers sin acceso a ORMs). En `src/adapters` prohíbe importar `fastapi`, `starlette`, `src.infrastructure`, `src.main`, ORMs (`sqlalchemy`, `sqlmodel`, `tortoise`) y drivers de base de datos (`pymysql`, `psycopg`, `psycopg2`, `asyncpg`).
 6. **`test_function_return_types`:** Exige que el 100% de las funciones en `src/domain` y `src/application` declaren tipo de retorno explícito (`-> Type`).
 7. **`test_function_arg_types`:** Exige que todos los parámetros de funciones en `domain` y `application` declaren Type Annotations.
 8. **`test_init_files_must_be_empty`:** Comprueba que todos los `__init__.py` en `src/` y `tests/` tengan exactamente 0 bytes (sin código, docstrings ni imports).

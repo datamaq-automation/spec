@@ -12,7 +12,7 @@ Batería de Pruebas ("The Constraint Gauntlet"):
   2. test_clean_architecture_compliance:
      - Domain: No importa application, adapters, infrastructure, fastapi ni ORMs/drivers de persistencia.
      - Application: No importa adapters, infrastructure, fastapi ni ORMs.
-     - Adapters: No importa infrastructure ni fastapi/starlette.
+     - Adapters: No importa infrastructure, fastapi/starlette, ORMs ni drivers de base de datos.
      - Infrastructure (Routers): No importan ORMs directamente (controladores delgados).
   3. test_no_relative_imports:
      - Prohíbe terminantemente imports relativos ('from . import' / 'from .. import'). Solo 'from src...'.
@@ -207,6 +207,13 @@ def verify_application_and_adapters_layers(root_dir: Path | None = None) -> list
     adapters_forbidden = (
         "fastapi",
         "starlette",
+        "sqlalchemy",
+        "sqlmodel",
+        "tortoise",
+        "pymysql",
+        "psycopg",
+        "psycopg2",
+        "asyncpg",
         "src.infrastructure",
         "src.main",
     )
