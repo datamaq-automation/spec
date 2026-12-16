@@ -112,6 +112,7 @@
 │   │       ├── value_objects.py                 # Value Objects inmutables ({VO_1}, {VO_2})
 │   │       ├── services.py                      # Servicios de Dominio / Lógica multi-entidad ({ServicioDominio_1})
 │   │       ├── repositories.py                  # Interfaces abstractas de repositorios ({Entidad_1}Repository)
+│   │       ├── ports.py                         # Interfaces de servicios externos ({Servicio_1}Gateway)
 │   │       ├── events.py                        # Eventos de Dominio ({EventoDominio_1})
 │   │       └── exceptions.py                    # Excepciones de negocio de dominio puro
 │   │
@@ -135,7 +136,7 @@
 │   │       ├── presenters/                      # Formatean ResponseDTO o excepciones a HTTP/JSON/ViewModel
 │   │       │   └── {nombre_presentador}.py      # class {NombreEntidad}Presenter
 │   │       ├── gateways/                        # Adaptadores hacia servicios externos (APIs, notificaciones)
-│   │       │   └── {nombre_gateway}.py          # class {NombreServicioExterno}Gateway
+│   │       │   └── {nombre_gateway}.py          # class {Tecnologia}{Servicio}Gateway (implementa domain/.../ports.py)
 │   │       └── view_models/                     # (Opcional) Modelos para renderizado visual server-side
 │   │
 │   ├── infrastructure/                          # CÍRCULO 4: Frameworks & Drivers (Detalles Externos)
@@ -231,6 +232,15 @@
 
   logger = setup_logging()
   ```
+
+---
+
+#### Puertos del Dominio: persistencia y servicios externos
+
+| Archivo en `domain/{bounded_context}/` | Contiene | Nombre de la interfaz | Se implementa en |
+| :--- | :--- | :--- | :--- |
+| `repositories.py` | Persistencia | `{Entidad}Repository` | `infrastructure/{driver}/repositories/` |
+| `ports.py` | Servicios externos: correo, APIs de terceros, chat, verificación antibots, reloj, generador de ids | `{Servicio}Gateway` | `adapters/{ctx}/gateways/`, como `{Tecnologia}{Servicio}Gateway` (ej. `SmtpCorreoGateway`) |
 
 ---
 
