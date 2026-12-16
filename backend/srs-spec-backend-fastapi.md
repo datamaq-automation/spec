@@ -284,6 +284,7 @@ Existen solo si transforman algo: conversión, cálculo, armado de texto o HTML,
 
 9. **Excepciones Declaradas, No Ocultas:**
    * Todo código o carpeta del proyecto que la plantilla no cubra (ej. scripts programados en `infrastructure/operacion/`, o carpetas de tests adicionales como `tests/frontend/` y `tests/deploy/`) se declara de forma explícita en el validador de arquitectura. No queda fuera de su control por omisión.
+   * *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla; la implementación de referencia está en curso.
 
 ---
 
