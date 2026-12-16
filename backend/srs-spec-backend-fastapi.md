@@ -259,7 +259,7 @@ Existen solo si transforman algo: conversión, cálculo, armado de texto o HTML,
 
 ---
 
-### 4.4. Las Siete Reglas Innegociables de Arquitectura
+### 4.4. Las Reglas Innegociables de Arquitectura
 
 1. **Regla de Dependencia de Capas (Validada por AST):**
    * `domain` nunca importa de capas externas (`application`, `adapters`, `infrastructure`).
@@ -280,6 +280,9 @@ Existen solo si transforman algo: conversión, cálculo, armado de texto o HTML,
    * Prohibidas colecciones o variables sin tipo explícito (e.g. `list[str]`, `dict[str, Any]`). Toda función debe especificar tipos de parámetros y retorno validados por Pyright.
 8. **Cabecera de Path Relativo (Trazabilidad):**
    * Todo archivo fuente `.py` en `src/` y `tests/` debe comenzar con un docstring o comentario indicando su ruta relativa exacta respecto a la raíz del repositorio (e.g. `"""src/main.py — ..."""` o `"""tests/test_architecture.py — ..."""`). Se excluyen terminantemente los archivos `__init__.py` que deben tener exactamente 0 bytes según la Regla 2.
+
+9. **Excepciones Declaradas, No Ocultas:**
+   * Todo código o carpeta del proyecto que la plantilla no cubra (ej. scripts programados en `infrastructure/operacion/`, o carpetas de tests adicionales como `tests/frontend/` y `tests/deploy/`) se declara de forma explícita en el validador de arquitectura. No queda fuera de su control por omisión.
 
 ---
 
