@@ -125,7 +125,7 @@
 │   │       ├── dtos/                            # Data Transfer Objects (Pydantic BaseModel)
 │   │       │   ├── {nombre_dto_request}.py      # class {NombreCasoUso1}Request
 │   │       │   └── {nombre_dto_response}.py     # class {NombreCasoUso1}Response
-│   │       └── mappers/                         # Traductores bidireccionales puros DTO <-> Entity
+│   │       └── mappers/                         # (Opcional) Traductores puros DTO <-> Entity
 │   │           └── {nombre_mapper}.py           # class {NombreEntidad}Mapper
 │   │
 │   ├── adapters/                                # CÍRCULO 3: Interface Adapters (Agnósticos de Frameworks Web)
@@ -133,7 +133,7 @@
 │   │       ├── __init__.py                      # (0 bytes obligatorio)
 │   │       ├── controllers/                     # Controladores que reciben DTOs y llaman al UseCase
 │   │       │   └── {nombre_controlador}.py      # class {NombreEntidad}Controller
-│   │       ├── presenters/                      # Formatean ResponseDTO o excepciones a HTTP/JSON/ViewModel
+│   │       ├── presenters/                      # (Opcional) Formatean ResponseDTO o excepciones a HTTP/JSON/ViewModel
 │   │       │   └── {nombre_presentador}.py      # class {NombreEntidad}Presenter
 │   │       ├── gateways/                        # Adaptadores hacia servicios externos (APIs, notificaciones)
 │   │       │   └── {nombre_gateway}.py          # class {Tecnologia}{Servicio}Gateway (implementa domain/.../ports.py)
@@ -250,6 +250,12 @@ Cuando un archivo supera las 400 líneas, se convierte en una carpeta del mismo 
 
 * **Aplica a:** los archivos de `domain/{bounded_context}/` (`entities`, `value_objects`, `services`, `repositories`, `ports`, `events`, `exceptions`) y a `infrastructure/fastapi/dependencies.py` (→ `dependencies/`, un archivo por contexto).
 * **No aplica a:** `application/` ni `adapters/`, que ya son carpetas con un concepto por archivo.
+
+---
+
+#### `mappers/` y `presenters/` son opcionales
+
+Existen solo si transforman algo: conversión, cálculo, armado de texto o HTML, u ocultamiento de datos. Si sería una copia directa, el UseCase devuelve su `{X}Response` y el router lo entrega tal cual. Los que existan respetan los nombres y la pureza de su capa; no se exige uno por caso de uso ni que las carpetas existan.
 
 ---
 
