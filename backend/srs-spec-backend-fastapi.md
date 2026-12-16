@@ -104,8 +104,15 @@
 ├── .env.example                                 # Plantilla canónica de variables de entorno
 ├── .gitignore                                   # Exclusiones estándar (ignora .env, __pycache__, .venv)
 │
+├── data/                                        # Fuentes de verdad estáticas (JSON, Markdown, YAML)
+├── scripts/                                     # Utilidades de desarrollo y operación
+├── modelos/                                     # Modelos binarios (ignorado en git)
+├── samples/                                     # Muestras con datos sensibles (ignorado en git)
+│
 ├── src/
+│   ├── __init__.py                              # (0 bytes obligatorio)
 │   ├── domain/                                  # CÍRCULO 1: Reglas de Negocio del Negocio (DDD Puro)
+│   │   ├── compartido/                          # Conceptos de dominio usados por varios contextos
 │   │   └── {bounded_context_tematico}/          # Bounded Context temático (Grita el dominio)
 │   │       ├── __init__.py                      # (0 bytes obligatorio)
 │   │       ├── entities.py                      # Entidades de negocio con identidad ({Entidad_1}, {Entidad_2})
@@ -164,6 +171,39 @@
     ├── integration/                             # Pruebas de integración con DB/broker
     └── e2e/                                     # Pruebas de endpoints FastAPI (httpx.AsyncClient)
 ```
+
+#### Requerido o cuando aplique
+
+El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido** está en todo proyecto. Lo demás se crea solo cuando se cumple su criterio: no se crean archivos ni carpetas vacíos para completar el árbol.
+
+**Requerido:**
+* `.env.example` y `.gitignore`.
+* `src/main.py` y `src/infrastructure/settings/config.py`.
+* `tests/test_architecture.py`.
+* Un `__init__.py` de 0 bytes en `src/`, en `tests/` y en cada paquete que exista.
+
+**Cuando aplique:**
+
+| Archivo o carpeta | Se crea si |
+| :--- | :--- |
+| `.env` | Hay valores locales o secretos que configurar (nunca en git). |
+| `domain/{ctx}/`, `application/{ctx}/`, `adapters/{ctx}/` | El contexto tiene código en esa capa. |
+| `entities.py`, `value_objects.py`, `services.py`, `events.py`, `exceptions.py` | El dominio tiene al menos un elemento de ese tipo. |
+| `repositories.py` | Hay persistencia. |
+| `ports.py` | Hay servicios externos. |
+| `domain/compartido/` | Dos o más contextos usan el mismo concepto de dominio. |
+| `use_cases/`, `dtos/`, `controllers/`, `gateways/` | Hay al menos una clase de ese tipo. |
+| `mappers/`, `presenters/`, `view_models/` | Hay una transformación real (ver sección 4.4). |
+| `infrastructure/fastapi/` y `routers/` | El sistema expone HTTP. |
+| `dependencies.py` | Los routers necesitan inyección de dependencias. |
+| `infrastructure/cli/` | Hay puntos de entrada por línea de comandos. |
+| `{orm_driver_dir}/` | Hay persistencia. |
+| `{broker_driver_dir}/` | Hay mensajería. |
+| `settings/logger.py` | El sistema emite logs propios. |
+| `unit/`, `integration/`, `e2e/` | Hay pruebas de ese nivel. |
+| `data/`, `scripts/`, `modelos/`, `samples/` | El proyecto usa ese tipo de archivos. |
+
+---
 
 ### 4.3. Especificación de Configuración & Logging Centralizado
 
