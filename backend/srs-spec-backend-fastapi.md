@@ -95,6 +95,7 @@
 * **Broker & Mensajería (Opcional):** `{reemplazar_broker_ej_MQTT_Kafka_RabbitMQ_Redis}` con `{driver_broker_ej_aiokafka_paho_redis_asyncio}`.
 * **Estilos (Opcional):** CSS plano, sin preprocesadores ni paso de build (ver "Estilos CSS").
 * **JavaScript del sitio (Opcional):** módulos ES sin build. Node solo en desarrollo y CI, para eslint y `node --test` (ver "JavaScript del sitio").
+* **Scripts (Opcional):** Bash solo para orquestar comandos externos, con shellcheck obligatorio (ver "Scripts de shell").
 * **Plantillas (Opcional):** Jinja2 para todo HTML o texto que arme el backend: un sitio estático, generado antes del despliegue, y correos o informes, renderizados en ejecución. Nunca como respuesta de una ruta (ver "Plantillas con Jinja2").
 * **Testing:** Pytest (`pytest-asyncio`, `httpx`).
 * **Linters & Tipado:** Ruff y Pyright (modo estricto).
@@ -110,8 +111,14 @@
 ├── data/                                        # Fuentes de verdad estáticas y versionadas (ver reglas 3 y 4)
 │   ├── {tema}.yaml                              # Catálogos y parámetros del negocio (ej. catalogo.yaml)
 │   └── sitio/                                   # Textos editoriales de cada página: {pagina}.yaml
-├── scripts/                                     # Utilidades de desarrollo y operación
+├── scripts/                                     # Desarrollo, CI y operación desde la máquina local (ver "Scripts de shell")
+│   ├── lib/                                     # Funciones compartidas: se cargan con source
+│   ├── {nombre}.sh                              # Orquesta comandos externos; la lógica va en infrastructure/cli/
 │   └── node/                                    # package.json (solo devDependencies) y eslint.config.mjs
+├── deploy/                                      # Lo que se instala o corre en el servidor: instalar.sh, systemd, vhost, sudoers
+│   └── {archivo}.ejemplo                        # Configuración con marcadores; la real vive en el servidor
+├── .githooks/                                   # Hooks de git (core.hooksPath .githooks)
+├── run.sh                                       # Arranque local
 ├── modelos/                                     # Modelos binarios (ignorado en git)
 ├── samples/                                     # Muestras con datos sensibles (ignorado en git)
 │
@@ -209,6 +216,8 @@
     ├── unit/                                    # Pruebas unitarias de domain y use_cases
     ├── integration/                             # Pruebas de integración con DB/broker
     ├── e2e/                                     # Pruebas de endpoints FastAPI (httpx.AsyncClient)
+    ├── scripts/                                 # pytest ejecuta scripts/ con subprocess; test_convenciones.py
+    ├── deploy/                                  # pytest ejecuta y revisa deploy/
     └── frontend/                                # Pruebas del sitio estático (sincronía, archivos declarados, URLs de activos)
         └── js/                                  # {modulo}.test.mjs: node --test sobre cada dominio.js
 ```
@@ -251,6 +260,7 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 | `static/css/{componente}.css`, `static/css/{pagina}.css` | Se cumple su condición (ver "Estilos CSS"). |
 | `static/js/`, `scripts/node/`, `tests/frontend/js/` | El sitio tiene comportamiento en el navegador (ver "JavaScript del sitio"). |
 | `dominio.js`, `vista.js`, `static/js/compartido/` | Se cumple su condición (ver "JavaScript del sitio"). |
+| `scripts/lib/`, `deploy/`, `run.sh`, `.githooks/`, `tests/scripts/`, `tests/deploy/` | El proyecto tiene ese tipo de scripts (ver "Scripts de shell"). |
 | `sections/`, `components/`, `data/sitio/`, `public/{prefijo_activos}/` | Se cumple su condición (ver "Plantillas con Jinja2"). |
 
 ---
@@ -697,6 +707,70 @@ Es opcional: existe si el sitio tiene comportamiento en el navegador. Un proyect
   * El import map lista todos los módulos de `static/js/`.
   * Cada página tiene a lo sumo un bloque `id="config"`, con JSON válido.
 
+
+---
+
+#### Scripts de shell
+
+Son opcionales. Bash encadena comandos externos; la lógica va en Python.
+
+**Qué va en shell y qué va en Python:**
+
+| Va en un `.sh` | Va en una CLI de Python (`infrastructure/cli/`) |
+| :--- | :--- |
+| Encadenar comandos externos: `git`, `ssh`, `rsync`, `systemctl`, `docker`, `pytest`, `npm` | Procesar datos: leer o escribir JSON, YAML o CSV, calcular, validar o transformar texto |
+| Copiar y mover archivos, y fijar sus permisos | Decidir según reglas del negocio |
+| Reemplazar marcadores simples con `sed` (ej. `__VERSION__`) | Generar archivos con estructura (HTML, configuraciones) |
+
+* El `.sh` invoca la CLI con `python -m src.infrastructure.cli.{nombre}`. Un `.sh` no tiene `python -c` ni heredocs que alimenten a Python.
+
+**Ubicación:**
+
+| Lugar | Contiene | Corre en |
+| :--- | :--- | :--- |
+| `scripts/` | Desarrollo, CI y operación desde la máquina local (ej. `ci.sh`, `empaquetar.sh`, `desplegar-produccion.sh`) | La máquina de desarrollo o el CI |
+| `scripts/lib/` | Funciones compartidas | Se cargan con `source`, no se ejecutan |
+| `deploy/` | Lo que se instala o corre en el servidor: `instalar.sh`, units de systemd, vhost, `sudoers` | El servidor |
+| `run.sh` | El arranque local | La máquina de desarrollo |
+| `.githooks/` | Hooks de git, sin extensión (se activan con `git config core.hooksPath .githooks`) | La máquina de desarrollo |
+
+* No hay scripts fuera de esos lugares: ni en `tmp/`, ni en `data/`, ni en `tests/` (las pruebas son de pytest).
+* La configuración de `deploy/` va en git solo como ejemplo (`{archivo}.ejemplo`, con marcadores). La configuración real y los secretos viven en el servidor.
+
+**Forma de cada script:**
+
+```bash
+#!/usr/bin/env bash
+# scripts/empaquetar.sh — Arma el paquete de despliegue de un commit.
+#
+# Uso: scripts/empaquetar.sh [--commit SHA] [--permitir-sucio]
+# Códigos de salida: 0 correcto; 1 error; 2 uso incorrecto.
+set -euo pipefail
+```
+
+```bash
+# shellcheck shell=bash
+# scripts/lib/venv.sh — Activa el entorno virtual. Se carga con source; no se ejecuta.
+```
+
+* **Encabezado:** `#!/usr/bin/env bash`, un comentario con la ruta del archivo (como la regla 8), el uso y los códigos de salida.
+* **Modo estricto:** `set -euo pipefail` en todo script que se ejecuta. Los archivos de `scripts/lib/` solo definen funciones: empiezan con `# shellcheck shell=bash`, no tienen `set` y usan `return` en lugar de `exit`.
+* **Códigos de salida:** 0 es correcto, 1 es error y 2 es uso incorrecto. Cualquier otro código se documenta en el encabezado.
+* **Nombres:** minúsculas, números y guiones (`desplegar-produccion.sh`).
+* **Variables:** la configuración entra por argumentos o por variables de entorno. Una variable obligatoria se lee con `"${NOMBRE:?falta NOMBRE}"`. Ningún script contiene secretos.
+* **Archivos temporales:** se crean con `mktemp -d` y se borran con `trap 'rm -rf "$tmp"' EXIT`.
+* **División:** un script de más de 400 líneas (sin contar vacías ni comentarios) pasa lo repetido a funciones de `scripts/lib/`, o su lógica a una CLI de Python.
+
+**Verificación:**
+* **shellcheck es obligatorio:** `shellcheck -x -S warning` sobre todo lo que listan `git ls-files '*.sh' '.githooks/*'`, nunca sobre una lista escrita a mano. Si shellcheck no está instalado, el CI falla. Cada `# shellcheck disable=` lleva en la línea anterior un comentario con el motivo.
+* **`tests/scripts/test_convenciones.py` (pytest)** recorre los mismos archivos y verifica:
+  * El encabezado y el modo estricto.
+  * Que las bibliotecas no tengan `set` ni `exit`.
+  * Los nombres y la ubicación.
+  * El límite de 400 líneas.
+  * Que no haya `python -c` ni heredocs de Python.
+* **Comportamiento:** `tests/scripts/` prueba `scripts/` y `tests/deploy/` prueba `deploy/`. pytest ejecuta cada script con `subprocess` en un directorio temporal. Los comandos externos que tocan el exterior (`ssh`, `systemctl`, `git push`) se simulan con ejecutables falsos puestos primero en el `PATH`. Una prueba nunca toca un servidor real ni la red.
+
 ---
 
 ### 4.4. Las Reglas Innegociables de Arquitectura
@@ -734,7 +808,7 @@ Es opcional: existe si el sitio tiene comportamiento en el navegador. Un proyect
    * Todo archivo fuente `.py` en `src/` y `tests/` debe comenzar con un docstring o comentario indicando su ruta relativa exacta respecto a la raíz del repositorio (e.g. `"""src/main.py — ..."""` o `"""tests/test_architecture.py — ..."""`). Se excluyen terminantemente los archivos `__init__.py` que deben tener exactamente 0 bytes según la Regla 2.
 
 9. **Excepciones Declaradas, No Ocultas:**
-   * Todo código o carpeta del proyecto que la plantilla no cubra (ej. scripts programados en `infrastructure/operacion/`, o carpetas de tests adicionales como `tests/deploy/`) se declara de forma explícita en el validador de arquitectura. No queda fuera de su control por omisión.
+   * Todo código o carpeta del proyecto que la plantilla no cubra (ej. scripts programados en `infrastructure/operacion/`, o carpetas de tests adicionales como `tests/concurrencia/`) se declara de forma explícita en el validador de arquitectura. No queda fuera de su control por omisión.
    * *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla; la implementación de referencia está en curso.
 
 10. **Jinja2 Solo en `infrastructure/plantillas/`:**
@@ -821,6 +895,9 @@ pytest --maxfail=1 --disable-warnings -v
 npm ci --prefix scripts/node
 scripts/node/node_modules/.bin/eslint -c scripts/node/eslint.config.mjs static/js
 node --test tests/frontend/js/
+
+# 7. Scripts de shell (cuando aplique); sin shellcheck, este paso falla
+git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck -x -S warning
 ```
 
 ### 5.6. Configuración del Editor (Pylance / VS Code)
