@@ -94,6 +94,7 @@
 * **ORM & Persistencia:** `{reemplazar_orm_ej_SQLAlchemy_2_0_SQLModel}` con soporte asíncrono.
 * **Broker & Mensajería (Opcional):** `{reemplazar_broker_ej_MQTT_Kafka_RabbitMQ_Redis}` con `{driver_broker_ej_aiokafka_paho_redis_asyncio}`.
 * **Estilos (Opcional):** CSS plano, sin preprocesadores ni paso de build (ver "Estilos CSS").
+* **JavaScript del sitio (Opcional):** módulos ES sin build. Node solo en desarrollo y CI, para eslint y `node --test` (ver "JavaScript del sitio").
 * **Plantillas (Opcional):** Jinja2 para todo HTML o texto que arme el backend: un sitio estático, generado antes del despliegue, y correos o informes, renderizados en ejecución. Nunca como respuesta de una ruta (ver "Plantillas con Jinja2").
 * **Testing:** Pytest (`pytest-asyncio`, `httpx`).
 * **Linters & Tipado:** Ruff y Pyright (modo estricto).
@@ -110,6 +111,7 @@
 │   ├── {tema}.yaml                              # Catálogos y parámetros del negocio (ej. catalogo.yaml)
 │   └── sitio/                                   # Textos editoriales de cada página: {pagina}.yaml
 ├── scripts/                                     # Utilidades de desarrollo y operación
+│   └── node/                                    # package.json (solo devDependencies) y eslint.config.mjs
 ├── modelos/                                     # Modelos binarios (ignorado en git)
 ├── samples/                                     # Muestras con datos sensibles (ignorado en git)
 │
@@ -130,8 +132,12 @@
 │   │   ├── tokens.css                           # Solo variables, modo oscuro y @font-face
 │   │   ├── {componente}.css                     # Componente usado en 2 o más páginas
 │   │   └── {pagina}.css                         # Estilos propios de una página
-│   ├── js/
-│   │   └── {modulo}/                            # Módulos JS de un tema
+│   ├── js/                                      # Módulos ES sin build (ver "JavaScript del sitio")
+│   │   ├── compartido/                          # Lo que usan 2 o más módulos
+│   │   └── {modulo}/                            # Un tema del sitio (ej. cotizacion/)
+│   │       ├── arranque.js                      # Punto de entrada: lee la configuración y conecta dominio y vista
+│   │       ├── dominio.js                       # Lógica pura, sin DOM (se prueba con node --test)
+│   │       └── vista.js                         # Lectura y cambios del DOM
 │   ├── fonts/                                   # Cada fuente con su licencia al lado
 │   └── img/
 ├── public/                                      # Raíz web: el servidor la sirve tal cual
@@ -204,6 +210,7 @@
     ├── integration/                             # Pruebas de integración con DB/broker
     ├── e2e/                                     # Pruebas de endpoints FastAPI (httpx.AsyncClient)
     └── frontend/                                # Pruebas del sitio estático (sincronía, archivos declarados, URLs de activos)
+        └── js/                                  # {modulo}.test.mjs: node --test sobre cada dominio.js
 ```
 
 #### Requerido o cuando aplique
@@ -242,6 +249,8 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 | `templates/{tipo_de_salida}/` | Un gateway arma correos o informes en ejecución. |
 | `templates/correos/_tokens.j2` | Hay correos HTML (ver "Estilos CSS"). |
 | `static/css/{componente}.css`, `static/css/{pagina}.css` | Se cumple su condición (ver "Estilos CSS"). |
+| `static/js/`, `scripts/node/`, `tests/frontend/js/` | El sitio tiene comportamiento en el navegador (ver "JavaScript del sitio"). |
+| `dominio.js`, `vista.js`, `static/js/compartido/` | Se cumple su condición (ver "JavaScript del sitio"). |
 | `sections/`, `components/`, `data/sitio/`, `public/{prefijo_activos}/` | Se cumple su condición (ver "Plantillas con Jinja2"). |
 
 ---
@@ -510,7 +519,7 @@ datos que cambian sin despliegue ─────────→ API en ejecució
 **Generador (`plantillas/sitio.py` y `cli/generar_sitio.py`):**
 * **Una página es una entrada en `PAGINAS`**, con su plantilla, su archivo de salida y sus datos. Agregar una página no requiere un script nuevo.
 * **Los valores del negocio se cargan con el mismo gateway que usa el backend** (ej. `YamlCatalogoGateway`): el esquema se valida en un solo lugar y el generador falla si `data/` no lo cumple.
-* **El JS no tiene valores del negocio escritos a mano.** Los que necesita (opciones, mínimos, máximos) el generador los vuelca en la página como `<script type="application/json" id="{nombre}">` y el JS los lee de ahí.
+* **El JS no tiene valores del negocio escritos a mano.** Los que necesita (opciones, mínimos, máximos) el generador los vuelca en el bloque `<script type="application/json" id="config">` de la página, y el JS los lee de ahí (ver "JavaScript del sitio").
 * `ARCHIVOS_A_MANO` lista los archivos de `public/` que no genera nadie.
 * **Cada HTML generado se marca:** `base.html.j2` emite, en la línea siguiente a `<!DOCTYPE html>`, el comentario `<!-- GENERADO desde templates/{{ plantilla_origen }}: no editar -->`. El generador pasa `plantilla_origen`.
 * **`--verificar`** no escribe nada: sale con 1 si alguna página difiere de su render. Corre en CI.
@@ -632,6 +641,62 @@ El CSS es opcional y tiene dos casos. Un proyecto sin sitio ni correos HTML no t
 
 **Pruebas:** cada correo se renderiza con un contexto de ejemplo (ver "Salidas en ejecución"). El test verifica además que el HTML no tenga `<style>` ni `<link>` y que las plantillas de `correos/` no tengan colores fuera de `_tokens.j2`.
 
+
+---
+
+#### JavaScript del sitio
+
+Es opcional: existe si el sitio tiene comportamiento en el navegador. Un proyecto sin sitio, o con un sitio que solo muestra contenido, no tiene JS.
+
+* **Módulos ES sin build:** el navegador carga los `.js` tal como están en git. No hay TypeScript, bundler ni minificación. Node se usa solo en desarrollo y en CI (eslint y `node --test`), nunca en producción.
+* **Import map generado:** el generador escribe un `<script type="importmap">` con todos los módulos de `static/js/`, cada uno con `?v=__VERSION__`. El mapa sale de los archivos, nunca de una lista escrita a mano: un módulo que no está en el mapa se pide sin versión, y el navegador puede usar una copia vieja.
+
+**Módulos (`static/js/{modulo}/`):**
+
+| Archivo | Contiene | Se crea si | No debe |
+| :--- | :--- | :--- | :--- |
+| `arranque.js` | El punto de entrada: lee la configuración, crea la vista y conecta los eventos con el dominio | Siempre. Un módulo simple es solo este archivo | Tener reglas de negocio cuando existe `dominio.js` |
+| `dominio.js` | Lógica pura: validaciones, cálculos y estados | El módulo tiene lógica que se puede probar sin navegador | Usar `document`, `window`, `globalThis`, `fetch` ni `localStorage` |
+| `vista.js` | Lectura y cambios del DOM | Existe `dominio.js` | Tener reglas de negocio |
+
+* Cada `<script type="module">` de las plantillas apunta a un `arranque.js`.
+* **División:** un archivo de más de 400 líneas (sin contar vacías ni comentarios) se divide por tema dentro del mismo módulo (ej. `envio.js`, `validacion.js`).
+* **Lo compartido:** un módulo no importa el `vista.js` ni el `arranque.js` de otro. Lo que usan 2 o más módulos va en `static/js/compartido/`.
+
+**Configuración (un solo bloque JSON):**
+* Cada página lleva un único `<script type="application/json" id="config">` con dos tipos de valores:
+  * **Del negocio** (opciones, mínimos, máximos): los escribe el generador desde `data/` (regla 4).
+  * **Del entorno** (claves públicas, IDs de medición): son marcadores `__NOMBRE__` que el despliegue reemplaza con los valores de su configuración.
+* Solo los `arranque.js` leen la configuración (`JSON.parse(document.getElementById("config").textContent)`), y les pasan a `dominio.js` y `vista.js` únicamente lo que usan.
+* **Un marcador sin reemplazar significa "sin valor":** el módulo desactiva esa función en vez de fallar (ej. sin la clave de verificación antibots, el formulario funciona sin ella).
+* **Nunca secretos:** el bloque solo tiene valores públicos. Los secretos viven en el `Settings` del backend.
+* **Sin variables globales propias:** ningún archivo asigna propiedades a `window` ni a `globalThis`.
+
+**Scripts en el HTML:**
+* Inline solo va lo que no se ejecuta: `application/json`, `application/ld+json` e `importmap`.
+* Todo script ejecutable es un archivo de `static/js/`. Lo que debe correr antes de pintar la página (ej. aplicar el tema guardado) es un script clásico en el `<head>`, sin `defer` ni `type="module"`.
+* No se usan atributos de eventos (`onclick=` y similares).
+* Así la CSP queda en `script-src 'self'`, más el hash del import map que calcula el despliegue.
+
+**Herramientas (`scripts/node/`):**
+* `package.json` solo con `devDependencies` (`eslint`, `@eslint/js`, `globals`). `package-lock.json` va en git; `node_modules/` no va en git ni en el paquete.
+* `eslint.config.mjs` aplica las reglas medibles:
+
+  | Regla | Regla de eslint |
+  | :--- | :--- |
+  | Sin `console` (salvo el módulo de depuración, si existe, declarado como excepción) | `no-console` |
+  | `dominio.js` sin `document`, `window`, `globalThis`, `fetch` ni `localStorage` | `no-restricted-globals` en `**/dominio.js` |
+  | Sin asignaciones a `window.*` ni `globalThis.*` | `no-restricted-syntax` |
+  | Archivos de hasta 400 líneas | `max-lines` con `skipBlankLines` y `skipComments` |
+
+**Pruebas:**
+* **`tests/frontend/js/{modulo}.test.mjs`:** `node --test` (el runner nativo, sin dependencias) prueba cada `dominio.js`. Si falta Node, el CI falla: no se saltea.
+* **`tests/frontend/` con pytest:**
+  * Ninguna plantilla ni página de `public/` tiene scripts inline ejecutables ni atributos de eventos.
+  * Cada `<script type="module">` apunta a un `arranque.js` que existe.
+  * El import map lista todos los módulos de `static/js/`.
+  * Cada página tiene a lo sumo un bloque `id="config"`, con JSON válido.
+
 ---
 
 ### 4.4. Las Reglas Innegociables de Arquitectura
@@ -751,6 +816,11 @@ python3 tests/test_clean_design.py --strict
 
 # 5. Suite Completa de Pruebas en Pytest (Unit, Integration, E2E y Gauntlet)
 pytest --maxfail=1 --disable-warnings -v
+
+# 6. JavaScript del sitio (cuando aplique): lint y pruebas con Node; sin Node, este paso falla
+npm ci --prefix scripts/node
+scripts/node/node_modules/.bin/eslint -c scripts/node/eslint.config.mjs static/js
+node --test tests/frontend/js/
 ```
 
 ### 5.6. Configuración del Editor (Pylance / VS Code)
