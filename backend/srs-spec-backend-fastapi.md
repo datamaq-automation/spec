@@ -105,8 +105,9 @@
 ├── .env.example                                 # Plantilla canónica de variables de entorno
 ├── .gitignore                                   # Exclusiones estándar (ignora .env, __pycache__, .venv)
 │
-├── data/                                        # Fuentes de verdad estáticas (JSON, Markdown, YAML)
-│   └── sitio/                                   # Textos y datos de cada página: {pagina}.yaml
+├── data/                                        # Fuentes de verdad estáticas y versionadas (ver reglas 3 y 4)
+│   ├── {tema}.yaml                              # Catálogos y parámetros del negocio (ej. catalogo.yaml)
+│   └── sitio/                                   # Textos editoriales de cada página: {pagina}.yaml
 ├── scripts/                                     # Utilidades de desarrollo y operación
 ├── modelos/                                     # Modelos binarios (ignorado en git)
 ├── samples/                                     # Muestras con datos sensibles (ignorado en git)
@@ -315,7 +316,7 @@ Todo lo que el contexto necesita del exterior se declara en `domain/{bounded_con
 | Necesidad | Nombre de la interfaz | Se implementa en |
 | :--- | :--- | :--- |
 | Persistencia | `{Entidad}Repository` | `infrastructure/{driver}/repositories/` |
-| Servicios externos: correo, APIs de terceros, chat, verificación antibots, reloj, generador de ids | `{Servicio}Gateway` | `adapters/{ctx}/gateways/`, como `{Tecnologia}{Servicio}Gateway` (ej. `SmtpCorreoGateway`) |
+| Servicios externos: correo, APIs de terceros, chat, verificación antibots, reloj, generador de ids, archivos de `data/` | `{Servicio}Gateway` | `adapters/{ctx}/gateways/`, como `{Tecnologia}{Servicio}Gateway` (ej. `SmtpCorreoGateway`) |
 
 * También van aquí los puertos que usa un solo caso de uso: no se declaran puertos en `application/`.
 * Los puertos usan tipos del dominio, nunca DTOs, porque `domain` no importa de `application`.
@@ -468,15 +469,16 @@ Un proyecto puede tener uno de los dos usos, los dos o ninguno.
 
 **Las plantillas no calculan:**
 * Solo muestran valores, recorren listas y eligen variantes con `{% if %}`. Los cálculos, los formatos de precios y las reglas se resuelven en Python antes del render.
-* **Un dato vive en un solo lugar:** lo que define el dominio (medidas, precios, productos) se obtiene del dominio o de un caso de uso, nunca de una copia en `data/`.
+* **Un dato vive en un solo lugar** (regla 4): las plantillas no escriben a mano valores del negocio (medidas, materiales, mínimos), sino que los reciben del contexto.
 
 ##### Sitio estático
 
 ```
 templates/sitio/pages/{pagina}.html.j2 ─┐
 data/sitio/{pagina}.yaml ───────────────┼─→ cli/generar_sitio.py ─→ public/{pagina}.html
-dominio o casos de uso ─────────────────┘
+data/{tema}.yaml (catálogo, parámetros) ┘
 static/ ──────────────────────────────────→ servidor web en /{prefijo_activos}/
+datos que cambian sin despliegue ─────────→ API en ejecución (nunca en el HTML estático)
 ```
 
 **Qué va en cada lugar:**
@@ -484,7 +486,8 @@ static/ ────────────────────────
 | Lugar | Contiene | Lo escribe | En git |
 | :--- | :--- | :--- | :--- |
 | `templates/sitio/` | Plantillas de las páginas | A mano | Sí |
-| `data/sitio/` | Textos de cada página que no son del dominio | A mano | Sí |
+| `data/{tema}.yaml` | Catálogos y parámetros del negocio (los mismos que usa el backend) | A mano | Sí |
+| `data/sitio/` | Textos editoriales de cada página | A mano | Sí |
 | `static/` | CSS, JS, fuentes, imágenes y documentos descargables | A mano | Sí |
 | `public/{pagina}.html` | El HTML de cada página de `PAGINAS` | El generador | Sí, verificado en CI |
 | `public/{archivo_raiz}` | Lo que debe estar en la raíz del dominio (ej. `404.html`, `robots.txt`, `favicon.ico`, `site.webmanifest`, la configuración de `{servidor_web}`) | A mano | Sí |
@@ -494,11 +497,13 @@ static/ ────────────────────────
 * `base.html.j2` define el esqueleto. Cada plantilla de `pages/` lo extiende con `{% extends %}`.
 * `sections/` se crea cuando la plantilla de una página supera las 400 líneas: cada parte pasa a `sections/{seccion}.html.j2` y la página la incluye con `{% include %}`.
 * `components/` se crea cuando un fragmento se repite en 2 o más secciones o páginas: pasa a ser una macro.
-* `data/sitio/` se crea cuando una página necesita textos que no son del dominio. Un YAML por página.
+* `data/sitio/` se crea cuando una página necesita textos editoriales (títulos, descripciones, preguntas frecuentes). Un YAML por página. Los valores del negocio no van acá: van en `data/{tema}.yaml`.
 * Las URLs de los activos empiezan con `/{prefijo_activos}/` (ej. `/assets/`), nunca con `/static/`: el nombre de la carpeta no se publica.
 
 **Generador (`plantillas/sitio.py` y `cli/generar_sitio.py`):**
 * **Una página es una entrada en `PAGINAS`**, con su plantilla, su archivo de salida y sus datos. Agregar una página no requiere un script nuevo.
+* **Los valores del negocio se cargan con el mismo gateway que usa el backend** (ej. `YamlCatalogoGateway`): el esquema se valida en un solo lugar y el generador falla si `data/` no lo cumple.
+* **El JS no tiene valores del negocio escritos a mano.** Los que necesita (opciones, mínimos, máximos) el generador los vuelca en la página como `<script type="application/json" id="{nombre}">` y el JS los lee de ahí.
 * `ARCHIVOS_A_MANO` lista los archivos de `public/` que no genera nadie.
 * **Cada HTML generado se marca:** `base.html.j2` emite, en la línea siguiente a `<!DOCTYPE html>`, el comentario `<!-- GENERADO desde templates/{{ plantilla_origen }}: no editar -->`. El generador pasa `plantilla_origen`.
 * **`--verificar`** no escribe nada: sale con 1 si alguna página difiere de su render. Corre en CI.
@@ -517,6 +522,7 @@ static/ ────────────────────────
 * Cada entrada de `PAGINAS` coincide con su render.
 * Cada archivo de `public/` (salvo `{prefijo_activos}/`) está en `PAGINAS` o en `ARCHIVOS_A_MANO`.
 * Cada URL `/{prefijo_activos}/...` de las páginas existe en `static/`.
+* Ningún texto de los catálogos de `data/` aparece escrito literalmente en `templates/` ni en `static/` (los números no se controlan: darían falsos positivos).
 
 ##### Salidas en ejecución (correos, informes)
 
@@ -582,9 +588,21 @@ def crear_restablecer_contrasena(sesion: Session, smtp: smtplib.SMTP) -> Restabl
 2. **Archivos `__init__.py` de 0 Bytes:**
    * El 100% de los archivos `__init__.py` en `src/` y `tests/` deben estar completamente vacíos (0 bytes) para evitar dependencias circulares y efectos secundarios al importar módulos.
 3. **Desacople Absoluto de Datos (`data/`):**
-   * Fuentes de verdad estáticas (JSON, Markdown, YAML) residen en `data/` desacopladas del código ejecutable.
+   * Fuentes de verdad estáticas y versionadas (JSON, Markdown, YAML) residen en `data/` desacopladas del código ejecutable.
+   * Solo las lee un gateway de `adapters/` que implementa un puerto del dominio. El dominio recibe su contenido ya cargado como value objects (ej. `Catalogo`) y valida contra ellos, no contra tuplas globales.
+   * Cada archivo se valida con un esquema estricto al cargarse: si no lo cumple, el sistema no arranca y el generador del sitio falla.
 4. **Gobernanza Antialucinación de Parámetros Críticos:**
-   * Precios, constantes de ingeniería, reglas tarifarias y fórmulas clave deben provenir de `Settings` o base de datos, nunca *hardcoded* en código fuente.
+   * Precios, constantes de ingeniería y reglas tarifarias nunca se escriben a mano en el código fuente. Su lugar depende de cómo cambian:
+
+     | El valor cambia | Ejemplos | Dónde vive |
+     | :--- | :--- | :--- |
+     | Por una decisión del negocio | Catálogo de productos, medidas, materiales, mínimos y máximos de pedido, límites de una máquina | `data/{tema}.yaml`, versionado (regla 3) |
+     | Según el entorno | URLs, credenciales, límites distintos en desarrollo y producción | `Settings` |
+     | Sin despliegue | Precios de un ERP, stock, cotizaciones | Base de datos o servicio externo, a través de un puerto |
+     | Nunca | Conversiones de unidades (`MM_POR_CM`), topes técnicos contra valores absurdos | Código, como constante con nombre |
+
+   * Las fórmulas son código del dominio (`services.py`); sus parámetros siguen esta tabla.
+   * **Un valor no se copia:** ni en otro archivo de Python, ni en plantillas, ni en JS. Las plantillas y el JS lo reciben del generador (ver "Plantillas con Jinja2").
 5. **Controladores Delgados (*Thin Controllers*):**
    * Los routers en `infrastructure/fastapi/routers/` no contienen lógica de negocio ni importan ORMs directamente; delegan exclusivamente en `adapters/controllers/` o `application/use_cases/`.
 6. **Imports Absolutos:**
