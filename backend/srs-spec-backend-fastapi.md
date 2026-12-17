@@ -93,6 +93,7 @@
 * **Configuración Centralizada:** `pydantic-settings` (`BaseSettings`, `SettingsConfigDict`).
 * **ORM & Persistencia:** `{reemplazar_orm_ej_SQLAlchemy_2_0_SQLModel}` con soporte asíncrono.
 * **Broker & Mensajería (Opcional):** `{reemplazar_broker_ej_MQTT_Kafka_RabbitMQ_Redis}` con `{driver_broker_ej_aiokafka_paho_redis_asyncio}`.
+* **Plantillas (Opcional):** Jinja2 para todo HTML o texto que arme el backend: un sitio estático, generado antes del despliegue, y correos o informes, renderizados en ejecución. Nunca como respuesta de una ruta (ver "Plantillas con Jinja2").
 * **Testing:** Pytest (`pytest-asyncio`, `httpx`).
 * **Linters & Tipado:** Ruff y Pyright (modo estricto).
 
@@ -105,9 +106,32 @@
 ├── .gitignore                                   # Exclusiones estándar (ignora .env, __pycache__, .venv)
 │
 ├── data/                                        # Fuentes de verdad estáticas (JSON, Markdown, YAML)
+│   └── sitio/                                   # Textos y datos de cada página: {pagina}.yaml
 ├── scripts/                                     # Utilidades de desarrollo y operación
 ├── modelos/                                     # Modelos binarios (ignorado en git)
 ├── samples/                                     # Muestras con datos sensibles (ignorado en git)
+│
+├── templates/                                   # Plantillas Jinja2; solo las carga infrastructure/plantillas/
+│   ├── sitio/                                   # Sitio estático: se renderiza antes del despliegue
+│   │   ├── base.html.j2                         # Esqueleto común: <head>, header, footer y bloques
+│   │   ├── pages/                               # Una plantilla por página publicada
+│   │   │   └── {pagina}.html.j2                 # {% extends "sitio/base.html.j2" %} → public/{pagina}.html
+│   │   ├── sections/                            # Partes de una página, incluidas con {% include %}
+│   │   │   └── {seccion}.html.j2
+│   │   └── components/                          # Macros usadas por 2 o más secciones o páginas
+│   │       └── {componente}.html.j2             # {% macro {nombre}(...) %}
+│   └── {tipo_de_salida}/                        # Salidas en ejecución (ej. correos/, informes/)
+│       └── {nombre}.{html|txt}.j2               # La renderiza un gateway con los datos del caso de uso
+├── static/                                      # Activos escritos a mano; se publican en la URL /{prefijo_activos}/
+│   ├── css/
+│   ├── js/
+│   │   └── {modulo}/                            # Módulos JS de un tema
+│   ├── fonts/                                   # Cada fuente con su licencia al lado
+│   └── img/
+├── public/                                      # Raíz web: el servidor la sirve tal cual
+│   ├── {pagina}.html                            # GENERADO desde templates/sitio/pages/ (no se edita a mano)
+│   ├── {archivo_raiz}                           # Escritos a mano: lo que debe estar en la raíz del dominio
+│   └── {prefijo_activos}/                       # (Variante copia) Copia de static/ del empaquetado (NUNCA en git)
 │
 ├── src/
 │   ├── __init__.py                              # (0 bytes obligatorio)
@@ -150,7 +174,12 @@
 │   │   │   └── {bounded_context_tematico}.py    # def crear_{nombre_caso_uso}(...) -> {NombreCasoUso}UseCase
 │   │   ├── cli/                                 # Puntos de entrada por línea de comandos (argparse, sys.argv)
 │   │   │   ├── __init__.py                      # (0 bytes obligatorio)
-│   │   │   └── {nombre_cli}.py                  # def main(argv: list[str] | None = None) -> int; delega en controllers/ o use_cases/
+│   │   │   ├── {nombre_cli}.py                  # def main(argv: list[str] | None = None) -> int; delega en controllers/ o use_cases/
+│   │   │   └── generar_sitio.py                 # Renderiza PAGINAS a public/; con --verificar sale con 1 si alguna difiere
+│   │   ├── plantillas/                          # Único paquete que importa jinja2
+│   │   │   ├── __init__.py                      # (0 bytes obligatorio)
+│   │   │   ├── entorno.py                       # crear_entorno() -> Environment (único) y renderizar(plantilla, contexto) -> str
+│   │   │   └── sitio.py                         # Pagina(plantilla, salida, datos), PAGINAS y ARCHIVOS_A_MANO
 │   │   ├── {orm_driver_dir}/                    # Persistencia concreta (ej. sqlalchemy)
 │   │   │   ├── models/                          # DeclarativeBase y esquemas de tablas
 │   │   │   └── repositories/                    # Implementaciones concretas de los {Entidad}Repository de domain/.../ports.py
@@ -167,7 +196,8 @@
     ├── test_architecture.py                     # Validador AST del Guantelete de Restricciones
     ├── unit/                                    # Pruebas unitarias de domain y use_cases
     ├── integration/                             # Pruebas de integración con DB/broker
-    └── e2e/                                     # Pruebas de endpoints FastAPI (httpx.AsyncClient)
+    ├── e2e/                                     # Pruebas de endpoints FastAPI (httpx.AsyncClient)
+    └── frontend/                                # Pruebas del sitio estático (sincronía, archivos declarados, URLs de activos)
 ```
 
 #### Requerido o cuando aplique
@@ -201,13 +231,17 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 | `settings/logger.py` | El sistema emite logs propios. |
 | `unit/`, `integration/`, `e2e/` | Hay pruebas de ese nivel. |
 | `data/`, `scripts/`, `modelos/`, `samples/` | El proyecto usa ese tipo de archivos. |
+| `templates/`, `infrastructure/plantillas/entorno.py` | El backend arma HTML o texto: un sitio estático, correos o informes (ver "Plantillas con Jinja2"). |
+| `templates/sitio/`, `static/`, `public/`, `plantillas/sitio.py`, `cli/generar_sitio.py`, `tests/frontend/` | El sistema publica páginas web estáticas. |
+| `templates/{tipo_de_salida}/` | Un gateway arma correos o informes en ejecución. |
+| `sections/`, `components/`, `data/sitio/`, `public/{prefijo_activos}/` | Se cumple su condición (ver "Plantillas con Jinja2"). |
 
 ---
 
 ### 4.3. Especificación de Configuración & Logging Centralizado
 
 #### A. Gestión de Entorno (`.env`, `.env.example`, `.gitignore`)
-* **Regla de Seguridad:** El archivo `.env` contiene credenciales sensibles y **NUNCA** se commitea a Git. El archivo [`.gitignore`](file:///home/agustin/proyectos_software/spec/.gitignore) debe excluir explícitamente `.env` y `.env.*` (excepto `!.env.example`).
+* **Regla de Seguridad:** El archivo `.env` contiene credenciales sensibles y **NUNCA** se commitea a Git. El archivo [`.gitignore`](file:///home/agustin/proyectos_software/spec/.gitignore) debe excluir explícitamente `.env` y `.env.*` (excepto `!.env.example`). Si el sitio estático usa la variante copia, también excluye `public/{prefijo_activos}/`.
 * **Plantilla Canónica (`.env.example`):** Define todas las claves de configuración necesarias con valores ficticios o de desarrollo para guiar el setup local y pipelines de CI/CD.
 
 #### B. `src/infrastructure/settings/config.py` (Pydantic Settings)
@@ -412,6 +446,132 @@ def get_registrar_venta(sesion: Session = Depends(get_sesion)) -> RegistrarVenta
 
 ---
 
+#### Plantillas con Jinja2
+
+Jinja2 arma todo el HTML o texto que produce el backend. Tiene dos usos y ninguno es una respuesta HTTP: FastAPI no renderiza plantillas en cada request.
+
+| Uso | Cuándo se renderiza | Quién la renderiza | Plantillas | Resultado |
+| :--- | :--- | :--- | :--- | :--- |
+| Sitio estático | Antes del despliegue | `cli/generar_sitio.py` | `templates/sitio/` | `public/{pagina}.html`, en git |
+| Salidas en ejecución (correos, informes) | Cuando lo pide un caso de uso | Un gateway de `adapters/` | `templates/{tipo_de_salida}/` | Un `str` que el gateway envía o guarda |
+
+Un proyecto puede tener uno de los dos usos, los dos o ninguno.
+
+**Entorno único (`infrastructure/plantillas/entorno.py`):**
+* `crear_entorno()` es el único `jinja2.Environment` del proyecto y fija las opciones de todas las plantillas:
+  * `loader`: `FileSystemLoader` sobre `templates/`.
+  * `autoescape`: `select_autoescape(["html", "html.j2"])`. Escapa el HTML; las plantillas `.txt.j2` quedan sin escapar.
+  * `undefined`: `jinja2.StrictUndefined`. Una variable faltante hace fallar el render en vez de dejar un hueco.
+  * `trim_blocks` y `lstrip_blocks` activos.
+* `renderizar(plantilla: str, contexto: Mapping[str, object]) -> str` es la única forma de renderizar.
+* **Solo `infrastructure/plantillas/` importa `jinja2`.** Quien necesita renderizar recibe `renderizar` por su constructor; `infrastructure` lo conecta al componer.
+
+**Las plantillas no calculan:**
+* Solo muestran valores, recorren listas y eligen variantes con `{% if %}`. Los cálculos, los formatos de precios y las reglas se resuelven en Python antes del render.
+* **Un dato vive en un solo lugar:** lo que define el dominio (medidas, precios, productos) se obtiene del dominio o de un caso de uso, nunca de una copia en `data/`.
+
+##### Sitio estático
+
+```
+templates/sitio/pages/{pagina}.html.j2 ─┐
+data/sitio/{pagina}.yaml ───────────────┼─→ cli/generar_sitio.py ─→ public/{pagina}.html
+dominio o casos de uso ─────────────────┘
+static/ ──────────────────────────────────→ servidor web en /{prefijo_activos}/
+```
+
+**Qué va en cada lugar:**
+
+| Lugar | Contiene | Lo escribe | En git |
+| :--- | :--- | :--- | :--- |
+| `templates/sitio/` | Plantillas de las páginas | A mano | Sí |
+| `data/sitio/` | Textos de cada página que no son del dominio | A mano | Sí |
+| `static/` | CSS, JS, fuentes, imágenes y documentos descargables | A mano | Sí |
+| `public/{pagina}.html` | El HTML de cada página de `PAGINAS` | El generador | Sí, verificado en CI |
+| `public/{archivo_raiz}` | Lo que debe estar en la raíz del dominio (ej. `404.html`, `robots.txt`, `favicon.ico`, `site.webmanifest`, la configuración de `{servidor_web}`) | A mano | Sí |
+| `public/{prefijo_activos}/` | Copia de `static/` (solo en la variante copia) | El empaquetado | No (en `.gitignore`) |
+
+**Plantillas:**
+* `base.html.j2` define el esqueleto. Cada plantilla de `pages/` lo extiende con `{% extends %}`.
+* `sections/` se crea cuando la plantilla de una página supera las 400 líneas: cada parte pasa a `sections/{seccion}.html.j2` y la página la incluye con `{% include %}`.
+* `components/` se crea cuando un fragmento se repite en 2 o más secciones o páginas: pasa a ser una macro.
+* `data/sitio/` se crea cuando una página necesita textos que no son del dominio. Un YAML por página.
+* Las URLs de los activos empiezan con `/{prefijo_activos}/` (ej. `/assets/`), nunca con `/static/`: el nombre de la carpeta no se publica.
+
+**Generador (`plantillas/sitio.py` y `cli/generar_sitio.py`):**
+* **Una página es una entrada en `PAGINAS`**, con su plantilla, su archivo de salida y sus datos. Agregar una página no requiere un script nuevo.
+* `ARCHIVOS_A_MANO` lista los archivos de `public/` que no genera nadie.
+* **Cada HTML generado se marca:** `base.html.j2` emite, en la línea siguiente a `<!DOCTYPE html>`, el comentario `<!-- GENERADO desde templates/{{ plantilla_origen }}: no editar -->`. El generador pasa `plantilla_origen`.
+* **`--verificar`** no escribe nada: sale con 1 si alguna página difiere de su render. Corre en CI.
+* **Lo que depende del despliegue lo pone el despliegue (cuando aplique).** Si las URLs llevan versión de caché o la CSP lleva hashes, el HTML de git tiene un marcador (ej. `?v=__VERSION__`) y el despliegue lo reemplaza. Así el HTML no cambia con cada commit.
+
+**Cómo se sirven los activos:** se elige una variante y se documenta.
+
+| Variante | Producción | Empaquetado |
+| :--- | :--- | :--- |
+| Alias | `{servidor_web}` sirve `public/` y publica `static/` en `/{prefijo_activos}/` | No copia nada |
+| Copia | `{servidor_web}` sirve solo `public/` | Copia `static/` a `public/{prefijo_activos}/` y falla si la copia no existe |
+
+* **Desarrollo:** FastAPI monta `/{prefijo_activos}` → `static/` y `/` → `public/` con `StaticFiles`, solo si `Settings` lo habilita. Es la única relación de FastAPI con el sitio.
+
+**Pruebas (`tests/frontend/`):**
+* Cada entrada de `PAGINAS` coincide con su render.
+* Cada archivo de `public/` (salvo `{prefijo_activos}/`) está en `PAGINAS` o en `ARCHIVOS_A_MANO`.
+* Cada URL `/{prefijo_activos}/...` de las páginas existe en `static/`.
+
+##### Salidas en ejecución (correos, informes)
+
+* El caso de uso pide la salida a través de un puerto del dominio (ej. `CorreoGateway`). No sabe que existe una plantilla.
+* El gateway recibe `renderizar` por su constructor, arma el contexto con los datos que le pasa el caso de uso y renderiza `{tipo_de_salida}/{nombre}.{html|txt}.j2`. No importa `jinja2`.
+* **Un documento HTML completo sale siempre de una plantilla:** el escape lo hace el entorno. Los fragmentos cortos que no son documentos (ej. una línea con `<b>` para Telegram) pueden armarse en Python, escapando cada valor con `html.escape`.
+* Cada plantilla tiene una prueba que la renderiza con un contexto de ejemplo. Con `StrictUndefined`, una variable faltante hace fallar esa prueba.
+
+```python
+"""src/adapters/cuentas/gateways/smtp_correo.py — Correos de la cuenta por SMTP."""
+
+from collections.abc import Callable, Mapping
+from email.message import EmailMessage
+import smtplib
+
+from src.domain.cuentas.exceptions import CorreoNoEnviado
+from src.domain.cuentas.ports import CorreoGateway
+from src.domain.cuentas.value_objects import Email
+
+Renderizar = Callable[[str, Mapping[str, object]], str]
+
+
+class SmtpCorreoGateway(CorreoGateway):
+    def __init__(self, cliente: smtplib.SMTP, remitente: str, renderizar: Renderizar) -> None:
+        self._cliente = cliente
+        self._remitente = remitente
+        self._renderizar = renderizar
+
+    def enviar_restablecimiento(self, destino: Email, enlace: str) -> None:
+        mensaje = EmailMessage()
+        mensaje["From"] = self._remitente
+        mensaje["To"] = destino.valor
+        mensaje["Subject"] = "Restablecé tu contraseña"
+        contexto = {"enlace": enlace}
+        mensaje.set_content(self._renderizar("correos/restablecimiento.txt.j2", contexto))
+        mensaje.add_alternative(
+            self._renderizar("correos/restablecimiento.html.j2", contexto), subtype="html"
+        )
+        try:
+            self._cliente.send_message(mensaje)
+        except (smtplib.SMTPException, OSError) as error:
+            raise CorreoNoEnviado() from error
+```
+
+```python
+# src/infrastructure/composicion/cuentas.py
+from src.infrastructure.plantillas.entorno import renderizar
+
+def crear_restablecer_contrasena(sesion: Session, smtp: smtplib.SMTP) -> RestablecerContrasenaUseCase:
+    correo = SmtpCorreoGateway(smtp, get_settings().SMTP_REMITENTE, renderizar)
+    return RestablecerContrasenaUseCase(SqlAlchemyCuentaRepository(sesion), correo)
+```
+
+---
+
 ### 4.4. Las Reglas Innegociables de Arquitectura
 
 1. **Regla de Dependencia de Capas (Validada por AST):**
@@ -435,8 +595,14 @@ def get_registrar_venta(sesion: Session = Depends(get_sesion)) -> RegistrarVenta
    * Todo archivo fuente `.py` en `src/` y `tests/` debe comenzar con un docstring o comentario indicando su ruta relativa exacta respecto a la raíz del repositorio (e.g. `"""src/main.py — ..."""` o `"""tests/test_architecture.py — ..."""`). Se excluyen terminantemente los archivos `__init__.py` que deben tener exactamente 0 bytes según la Regla 2.
 
 9. **Excepciones Declaradas, No Ocultas:**
-   * Todo código o carpeta del proyecto que la plantilla no cubra (ej. scripts programados en `infrastructure/operacion/`, o carpetas de tests adicionales como `tests/frontend/` y `tests/deploy/`) se declara de forma explícita en el validador de arquitectura. No queda fuera de su control por omisión.
+   * Todo código o carpeta del proyecto que la plantilla no cubra (ej. scripts programados en `infrastructure/operacion/`, o carpetas de tests adicionales como `tests/deploy/`) se declara de forma explícita en el validador de arquitectura. No queda fuera de su control por omisión.
    * *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla; la implementación de referencia está en curso.
+
+10. **Jinja2 Solo en `infrastructure/plantillas/`:**
+   * Solo `src/infrastructure/plantillas/` importa `jinja2`. Los gateways y la CLI reciben `renderizar` por constructor o argumento.
+   * Quedan prohibidos `fastapi.templating`, `Jinja2Templates` y `TemplateResponse`: ninguna ruta renderiza plantillas en cada request.
+   * Ningún texto literal de `src/` contiene `<!DOCTYPE` ni `<html` (sin distinguir mayúsculas): un documento HTML completo sale de una plantilla con autoescape. Los fragmentos armados en Python escapan cada valor con `html.escape`, que sigue permitido.
+   * *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla.
 
 ---
 
