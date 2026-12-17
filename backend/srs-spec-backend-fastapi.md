@@ -106,7 +106,18 @@
 .
 ├── .env                                         # Variables de entorno secretas (NUNCA en git)
 ├── .env.example                                 # Plantilla canónica de variables de entorno
-├── .gitignore                                   # Exclusiones estándar (ignora .env, __pycache__, .venv)
+├── .gitignore                                   # Exclusiones estándar (ignora .env, __pycache__, .venv, tmp/)
+├── README.md                                    # Qué es, cómo se arranca y dónde está la documentación (ver "Documentación")
+├── AGENTS.md                                    # Instrucciones para agentes (única fuente; CLAUDE.md solo remite acá)
+├── {CONTRIBUTING|SECURITY|CHANGELOG}.md         # (Cuando aplique)
+├── docs/                                        # Documentación vigente, por tipo
+│   ├── README.md                                # Índice: un link a cada documento
+│   ├── srs-spec-{proyecto}.md                   # SRS del proyecto, hecho con esta plantilla
+│   ├── guias/                                   # Cómo hacer algo: {tarea}.md
+│   ├── referencia/                              # Cómo es algo: {tema}.md
+│   ├── decisiones/                              # ADR que no se editan: {NNN}-{tema}.md
+│   └── specs/                                   # Especificaciones de features: {tema}.md
+├── tmp/                                         # Temporales: {tarea}/{documento}.md (NUNCA en git)
 │
 ├── data/                                        # Fuentes de verdad estáticas y versionadas (ver reglas 3 y 4)
 │   ├── {tema}.yaml                              # Catálogos y parámetros del negocio (ej. catalogo.yaml)
@@ -216,6 +227,7 @@
     ├── unit/                                    # Pruebas unitarias de domain y use_cases
     ├── integration/                             # Pruebas de integración con DB/broker
     ├── e2e/                                     # Pruebas de endpoints FastAPI (httpx.AsyncClient)
+    ├── docs/                                    # test_documentacion.py: links, rutas, índice, nombres y tamaño
     ├── scripts/                                 # pytest ejecuta scripts/ con subprocess; test_convenciones.py
     ├── deploy/                                  # pytest ejecuta y revisa deploy/
     └── frontend/                                # Pruebas del sitio estático (sincronía, archivos declarados, URLs de activos)
@@ -228,6 +240,7 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 
 **Requerido:**
 * `.env.example` y `.gitignore`.
+* `README.md` y `AGENTS.md`.
 * `src/main.py` y `src/infrastructure/settings/config.py`.
 * `tests/test_architecture.py`.
 * Un `__init__.py` de 0 bytes en `src/`, en `tests/` y en cada paquete que exista.
@@ -261,6 +274,7 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 | `static/js/`, `scripts/node/`, `tests/frontend/js/` | El sitio tiene comportamiento en el navegador (ver "JavaScript del sitio"). |
 | `dominio.js`, `vista.js`, `static/js/compartido/` | Se cumple su condición (ver "JavaScript del sitio"). |
 | `scripts/lib/`, `deploy/`, `run.sh`, `.githooks/`, `tests/scripts/`, `tests/deploy/` | El proyecto tiene ese tipo de scripts (ver "Scripts de shell"). |
+| `docs/` y sus carpetas, `tests/docs/`, `CLAUDE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md` | Se cumple su condición (ver "Documentación"). |
 | `sections/`, `components/`, `data/sitio/`, `public/{prefijo_activos}/` | Se cumple su condición (ver "Plantillas con Jinja2"). |
 
 ---
@@ -268,7 +282,7 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 ### 4.3. Especificación de Configuración & Logging Centralizado
 
 #### A. Gestión de Entorno (`.env`, `.env.example`, `.gitignore`)
-* **Regla de Seguridad:** El archivo `.env` contiene credenciales sensibles y **NUNCA** se commitea a Git. El archivo [`.gitignore`](file:///home/agustin/proyectos_software/spec/.gitignore) debe excluir explícitamente `.env` y `.env.*` (excepto `!.env.example`). Si el sitio estático usa la variante copia, también excluye `public/{prefijo_activos}/`.
+* **Regla de Seguridad:** El archivo `.env` contiene credenciales sensibles y **NUNCA** se commitea a Git. El archivo `.gitignore` debe excluir explícitamente `.env` y `.env.*` (excepto `!.env.example`) y `tmp/`. Si el sitio estático usa la variante copia, también excluye `public/{prefijo_activos}/`.
 * **Plantilla Canónica (`.env.example`):** Define todas las claves de configuración necesarias con valores ficticios o de desarrollo para guiar el setup local y pipelines de CI/CD.
 
 #### B. `src/infrastructure/settings/config.py` (Pydantic Settings)
@@ -770,6 +784,63 @@ set -euo pipefail
   * El límite de 400 líneas.
   * Que no haya `python -c` ni heredocs de Python.
 * **Comportamiento:** `tests/scripts/` prueba `scripts/` y `tests/deploy/` prueba `deploy/`. pytest ejecuta cada script con `subprocess` en un directorio temporal. Los comandos externos que tocan el exterior (`ssh`, `systemctl`, `git push`) se simulan con ejecutables falsos puestos primero en el `PATH`. Una prueba nunca toca un servidor real ni la red.
+
+
+---
+
+#### Documentación (`.md`)
+
+La documentación del repo describe cómo es el sistema **hoy** y cómo se opera. Lo temporal (planes, diagnósticos, informes de cambios, reportes de sesión) no va en el repo.
+
+**Raíz del repo (lista cerrada):**
+
+| Archivo | Contiene | Se crea si |
+| :--- | :--- | :--- |
+| `README.md` | Qué es el sistema, cómo se arranca y dónde está el resto de la documentación | Siempre |
+| `AGENTS.md` | Las instrucciones para agentes: comandos, flujo de ramas, qué no se toca sin aprobación | Siempre |
+| `CLAUDE.md` | Solo una línea que remite a `AGENTS.md` | Una herramienta lo necesita |
+| `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md` | Contribución, reporte de vulnerabilidades e historial de versiones | El proyecto los usa |
+
+Ningún otro `.md` va en la raíz.
+
+**`docs/`, por tipo:**
+
+| Carpeta | Contiene | Nombre | Reglas |
+| :--- | :--- | :--- | :--- |
+| `docs/README.md` | El índice: un link a cada documento de `docs/`, con una línea que dice para qué sirve | — | Obligatorio si existe `docs/` |
+| `docs/srs-spec-{proyecto}.md` | El SRS del proyecto, hecho a partir de esta plantilla | — | Cuando aplique |
+| `docs/guias/` | Cómo hacer algo: despliegue, release, restauración de respaldos, runbooks | `{tarea}.md` | Pasos que se pueden seguir tal cual, y que siguen siendo ciertos |
+| `docs/referencia/` | Cómo es algo: contratos de API, protocolos, modelo de datos, glosario | `{tema}.md` | Describe el estado actual, y se actualiza en el mismo commit que el código que describe |
+| `docs/decisiones/` | Decisiones de arquitectura (ADR): contexto, decisión y consecuencias | `{NNN}-{tema}.md` | No se editan. Una decisión reemplazada recibe solo una línea al principio: `Reemplazada por [{NNN}](…)` |
+| `docs/specs/` | Especificaciones de features (SDD) | `{tema}.md`, o `{NN}-{tema}.md` si se numeran | Describen qué se va a construir; al terminar la feature, lo vigente pasa a `referencia/` |
+
+* Cada carpeta se crea cuando tiene al menos un documento.
+* **Nombres:** minúsculas, números y guiones (`despliegue-produccion.md`).
+* **Tamaño:** un documento de más de 400 líneas (sin contar vacías) se divide por tema. Los documentos generados (ej. un diagrama del modelo de datos) quedan exceptuados: llevan el comentario `<!-- GENERADO por {comando}: no editar -->` y un test verifica que coincidan con su generación.
+
+**Temporales (`tmp/`):**
+* Los planes, diagnósticos, informes y reportes de sesión van en `tmp/{tarea}/{documento}.md` (ej. `tmp/refactor-js/diagnostico.md`), con `{tarea}` igual al nombre de la rama o del issue.
+* `tmp/` está en `.gitignore`: nada de `tmp/` va en git.
+* Al cerrar la tarea:
+  * Lo que sigue siendo cierto pasa a `guias/` o `referencia/`.
+  * Una decisión pasa a `decisiones/`.
+  * Lo que haya que comunicar va en la descripción del PR o del issue.
+* `AGENTS.md` avisa que `tmp/` no es fuente de verdad.
+
+**Contenido:**
+* **Sin metadatos:** no hay front matter. El tipo sale de la carpeta, y la fecha sale de git o del número de la decisión. No hay líneas de "última actualización" escritas a mano.
+* **Links relativos** al propio archivo (ej. `[deploy](../guias/deploy.md)`). Nunca `file:///`, rutas absolutas de una máquina ni anclas a líneas (`#L18`), que se corren con cada cambio.
+* **Toda ruta que se nombra existe:** los links y las rutas del repo entre backticks (`src/…`, `scripts/…`, `docs/…`) apuntan a archivos que existen. Al mover o borrar un archivo, se actualizan en el mismo commit los documentos que lo nombran.
+* **Un valor no se copia** (regla 4): un documento no repite valores de `data/` ni de `Settings`, sino que nombra el archivo o la variable y enlaza.
+
+**Pruebas (`tests/docs/test_documentacion.py`, con pytest y sin dependencias nuevas):** sobre `git ls-files '*.md'`, verifica:
+* La lista cerrada de la raíz, y que `CLAUDE.md` solo remita a `AGENTS.md`.
+* Que cada `.md` de `docs/` esté en una carpeta de la tabla y tenga un nombre válido.
+* Que `docs/README.md` enlace a todos los documentos de `docs/`, y a ninguno que no exista.
+* Que los links relativos y las rutas entre backticks existan, y que no haya `file:///` ni anclas a líneas.
+* Que ningún documento supere las 400 líneas, salvo los generados.
+* Que ningún archivo de `tmp/` esté en git.
+* Que ningún texto de los catálogos de `data/` aparezca en `docs/`.
 
 ---
 
