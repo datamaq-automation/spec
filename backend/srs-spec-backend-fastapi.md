@@ -93,6 +93,7 @@
 * **Configuración Centralizada:** `pydantic-settings` (`BaseSettings`, `SettingsConfigDict`).
 * **ORM & Persistencia:** `{reemplazar_orm_ej_SQLAlchemy_2_0_SQLModel}` con soporte asíncrono.
 * **Broker & Mensajería (Opcional):** `{reemplazar_broker_ej_MQTT_Kafka_RabbitMQ_Redis}` con `{driver_broker_ej_aiokafka_paho_redis_asyncio}`.
+* **Estilos (Opcional):** CSS plano, sin preprocesadores ni paso de build (ver "Estilos CSS").
 * **Plantillas (Opcional):** Jinja2 para todo HTML o texto que arme el backend: un sitio estático, generado antes del despliegue, y correos o informes, renderizados en ejecución. Nunca como respuesta de una ruta (ver "Plantillas con Jinja2").
 * **Testing:** Pytest (`pytest-asyncio`, `httpx`).
 * **Linters & Tipado:** Ruff y Pyright (modo estricto).
@@ -122,9 +123,13 @@
 │   │   └── components/                          # Macros usadas por 2 o más secciones o páginas
 │   │       └── {componente}.html.j2             # {% macro {nombre}(...) %}
 │   └── {tipo_de_salida}/                        # Salidas en ejecución (ej. correos/, informes/)
+│       ├── _tokens.j2                           # (Correos HTML) Valores de estilo para los style= inline
 │       └── {nombre}.{html|txt}.j2               # La renderiza un gateway con los datos del caso de uso
 ├── static/                                      # Activos escritos a mano; se publican en la URL /{prefijo_activos}/
-│   ├── css/
+│   ├── css/                                     # CSS plano, sin build (ver "Estilos CSS")
+│   │   ├── tokens.css                           # Solo variables, modo oscuro y @font-face
+│   │   ├── {componente}.css                     # Componente usado en 2 o más páginas
+│   │   └── {pagina}.css                         # Estilos propios de una página
 │   ├── js/
 │   │   └── {modulo}/                            # Módulos JS de un tema
 │   ├── fonts/                                   # Cada fuente con su licencia al lado
@@ -235,6 +240,8 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 | `templates/`, `infrastructure/plantillas/entorno.py` | El backend arma HTML o texto: un sitio estático, correos o informes (ver "Plantillas con Jinja2"). |
 | `templates/sitio/`, `static/`, `public/`, `plantillas/sitio.py`, `cli/generar_sitio.py`, `tests/frontend/` | El sistema publica páginas web estáticas. |
 | `templates/{tipo_de_salida}/` | Un gateway arma correos o informes en ejecución. |
+| `templates/correos/_tokens.j2` | Hay correos HTML (ver "Estilos CSS"). |
+| `static/css/{componente}.css`, `static/css/{pagina}.css` | Se cumple su condición (ver "Estilos CSS"). |
 | `sections/`, `components/`, `data/sitio/`, `public/{prefijo_activos}/` | Se cumple su condición (ver "Plantillas con Jinja2"). |
 
 ---
@@ -575,6 +582,55 @@ def crear_restablecer_contrasena(sesion: Session, smtp: smtplib.SMTP) -> Restabl
     correo = SmtpCorreoGateway(smtp, get_settings().SMTP_REMITENTE, renderizar)
     return RestablecerContrasenaUseCase(SqlAlchemyCuentaRepository(sesion), correo)
 ```
+
+
+---
+
+#### Estilos CSS
+
+El CSS es opcional y tiene dos casos. Un proyecto sin sitio ni correos HTML no tiene CSS.
+
+| Caso | Se crea si | Dónde van los estilos | Cómo llegan al HTML |
+| :--- | :--- | :--- | :--- |
+| Sitio | El sistema publica páginas web estáticas | `static/css/` | `<link>` desde `templates/sitio/base.html.j2` |
+| Correos HTML | Un gateway envía correos HTML | Atributos `style=` en `templates/correos/`, con valores de `_tokens.j2` | Inline en cada elemento |
+
+##### CSS del sitio
+
+* **CSS plano:** sin Sass, PostCSS, Tailwind ni paso de build. Se usan variables CSS nativas (`var(--nombre)`).
+* **Hojas:**
+
+  | Archivo | Contiene | Se crea si |
+  | :--- | :--- | :--- |
+  | `tokens.css` | Solo variables en `:root` (colores, tipografía, espacios, radios, sombras), el modo oscuro y `@font-face` | Hay CSS del sitio |
+  | `{componente}.css` | Un componente (ej. `asistente.css`) | El componente se usa en 2 o más páginas |
+  | `{pagina}.css` | Los estilos de una página (ej. `inicio.css`, `legales.css`) | La página tiene estilos propios |
+
+* **Orden de carga:** `tokens.css`, después los componentes y por último la página. `base.html.j2` enlaza los dos primeros y cada página agrega el suyo en un bloque. Los `href` siguen la forma `/{prefijo_activos}/css/{archivo}.css`.
+* **División:** una hoja de más de 400 líneas (sin contar vacías ni comentarios) se convierte en una carpeta del mismo nombre, con un archivo por sección (`inicio.css` → `inicio/{seccion}.css`).
+
+**Reglas (todas medibles):**
+1. **Colores solo en `tokens.css`:** fuera de ese archivo no hay valores hex, `rgb()`, `rgba()`, `hsl()` ni `hsla()`. Se permiten `transparent`, `currentColor` e `inherit`.
+2. **Prefijo y BEM:** toda clase sigue la forma `{prefijo}-bloque__elemento--modificador` (ej. `mp-card__media--destacada`). Los estados usan `is-` (ej. `is-abierto`).
+3. **`!important` solo dentro de `@media (prefers-reduced-motion: reduce)`.**
+4. **Breakpoints declarados:** `tokens.css` los lista en un comentario `/* breakpoints: 1240px 1024px 768px 640px */`, y cada `@media` con ancho usa uno de esa lista. Van en un comentario porque las variables CSS no funcionan dentro de `@media`.
+5. **Modo oscuro solo en `tokens.css` (cuando aplique):** `prefers-color-scheme` y `[data-theme]` solo redefinen tokens. Las demás hojas no tienen reglas de modo oscuro.
+6. **Sin estilos inline:** ni atributo `style=` ni etiqueta `<style>` en `templates/sitio/` ni en `public/*.html`. Los valores de presentación (ej. la posición de una imagen) son modificadores BEM en la hoja, nunca campos de `data/`. Así la CSP queda en `style-src 'self'`, sin `'unsafe-inline'`.
+7. **Las URLs dentro del CSS son relativas a la hoja** (ej. `url("../fonts/inter.woff2")`) y funcionan con cualquier `{prefijo_activos}`.
+
+**Pruebas (`tests/frontend/test_css.py`, con pytest y sin dependencias nuevas):**
+* Las reglas 1 a 6, con expresiones regulares sobre `static/css/`, `templates/sitio/` y `public/`.
+* Llaves y comentarios balanceados en cada hoja.
+* Cada hoja de `static/css/` está enlazada desde al menos una página: no hay hojas muertas.
+
+##### CSS de correos HTML
+
+* **Inline:** cada elemento lleva su `style=` en la plantilla. Sin `<style>` ni `<link>`, porque varios clientes de correo los ignoran. Es la única excepción a la regla 6.
+* **Los valores salen de `templates/correos/_tokens.j2`:** se declaran con `{% set color_texto = "#0f172a" %}` y cada plantilla los importa con `{% import "correos/_tokens.j2" as t %}` para usarlos como `style="color: {{ t.color_texto }}"`. El guion bajo indica que el archivo no se renderiza solo.
+* **Colores solo en `_tokens.j2`:** ninguna otra plantilla de `correos/` tiene valores hex, `rgb()` ni `hsl()`.
+* **Si hay sitio y correos:** un token con el mismo nombre en los dos lugares (`--color-texto` en `tokens.css` y `color_texto` en `_tokens.j2`) tiene el mismo valor. Lo controla un test.
+
+**Pruebas:** cada correo se renderiza con un contexto de ejemplo (ver "Salidas en ejecución"). El test verifica además que el HTML no tenga `<style>` ni `<link>` y que las plantillas de `correos/` no tengan colores fuera de `_tokens.j2`.
 
 ---
 
