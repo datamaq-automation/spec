@@ -118,8 +118,7 @@
 │   │       ├── entities.py                      # Entidades de negocio con identidad ({Entidad_1}, {Entidad_2})
 │   │       ├── value_objects.py                 # Value Objects inmutables ({VO_1}, {VO_2})
 │   │       ├── services.py                      # Servicios de Dominio / Lógica multi-entidad ({ServicioDominio_1})
-│   │       ├── repositories.py                  # Interfaces abstractas de repositorios ({Entidad_1}Repository)
-│   │       ├── ports.py                         # Interfaces de servicios externos ({Servicio_1}Gateway)
+│   │       ├── ports.py                         # Todas las interfaces hacia el exterior ({Entidad_1}Repository, {Servicio_1}Gateway)
 │   │       ├── events.py                        # Eventos de Dominio ({EventoDominio_1})
 │   │       └── exceptions.py                    # Excepciones de negocio de dominio puro
 │   │
@@ -127,35 +126,34 @@
 │   │   └── {bounded_context_tematico}/
 │   │       ├── __init__.py                      # (0 bytes obligatorio)
 │   │       ├── use_cases/                       # Orquestación de Casos de Uso (Verbos que gritan la acción)
-│   │       │   ├── {nombre_caso_uso_1_verbo}.py # class {NombreCasoUso1}UseCase(execute)
-│   │       │   └── {nombre_caso_uso_2_verbo}.py # class {NombreCasoUso2}UseCase(execute)
-│   │       ├── dtos/                            # Data Transfer Objects (Pydantic BaseModel)
-│   │       │   ├── {nombre_dto_request}.py      # class {NombreCasoUso1}Request
-│   │       │   └── {nombre_dto_response}.py     # class {NombreCasoUso1}Response
-│   │       └── mappers/                         # (Opcional) Traductores puros DTO <-> Entity
-│   │           └── {nombre_mapper}.py           # class {NombreEntidad}Mapper
+│   │       │   ├── {nombre_caso_uso_1_verbo}.py # {NombreCasoUso1}Request, {NombreCasoUso1}Response y {NombreCasoUso1}UseCase(execute)
+│   │       │   └── {nombre_caso_uso_2_verbo}.py # {NombreCasoUso2}Request, {NombreCasoUso2}Response y {NombreCasoUso2}UseCase(execute)
+│   │       ├── dtos.py                          # (Cuando aplique) DTOs compartidos por 2 o más casos de uso
+│   │       └── mappers.py                       # (Cuando aplique) Traductores puros DTO <-> Entity compartidos
 │   │
 │   ├── adapters/                                # CÍRCULO 3: Interface Adapters (Agnósticos de Frameworks Web)
 │   │   └── {bounded_context_tematico}/
 │   │       ├── __init__.py                      # (0 bytes obligatorio)
-│   │       ├── controllers/                     # Controladores que reciben DTOs y llaman al UseCase
+│   │       ├── controllers/                     # (Cuando aplique) Traducen una entrada externa a Request y llaman al UseCase
 │   │       │   └── {nombre_controlador}.py      # class {NombreEntidad}Controller
-│   │       ├── presenters/                      # (Opcional) Formatean ResponseDTO o excepciones a HTTP/JSON/ViewModel
+│   │       ├── presenters/                      # (Cuando aplique) Traducen Response o excepciones a un formato de salida
 │   │       │   └── {nombre_presentador}.py      # class {NombreEntidad}Presenter
-│   │       ├── gateways/                        # Adaptadores hacia servicios externos (APIs, notificaciones)
-│   │       │   └── {nombre_gateway}.py          # class {Tecnologia}{Servicio}Gateway (implementa domain/.../ports.py)
-│   │       └── view_models/                     # (Opcional) Modelos para renderizado visual server-side
+│   │       └── gateways/                        # Implementan puertos sin base de datos (APIs, correo, archivos, reloj)
+│   │           └── {tecnologia}_{servicio}.py   # class {Tecnologia}{Servicio}Gateway (implementa domain/.../ports.py)
 │   │
 │   ├── infrastructure/                          # CÍRCULO 4: Frameworks & Drivers (Detalles Externos)
 │   │   ├── fastapi/                             # Mecanismo de entrega Web
 │   │   │   ├── routers/                         # Endpoints REST delgados (Thin Controllers)
 │   │   │   └── dependencies.py                  # Inyección de dependencias (Depends)
+│   │   ├── composicion/                         # (Cuando aplique) Arma los casos de uso, sin importar FastAPI
+│   │   │   ├── __init__.py                      # (0 bytes obligatorio)
+│   │   │   └── {bounded_context_tematico}.py    # def crear_{nombre_caso_uso}(...) -> {NombreCasoUso}UseCase
 │   │   ├── cli/                                 # Puntos de entrada por línea de comandos (argparse, sys.argv)
 │   │   │   ├── __init__.py                      # (0 bytes obligatorio)
-│   │   │   └── {nombre_cli}.py                  # def main(argv: list[str] | None = None) -> int; delega en adapters/controllers/
+│   │   │   └── {nombre_cli}.py                  # def main(argv: list[str] | None = None) -> int; delega en controllers/ o use_cases/
 │   │   ├── {orm_driver_dir}/                    # Persistencia concreta (ej. sqlalchemy)
 │   │   │   ├── models/                          # DeclarativeBase y esquemas de tablas
-│   │   │   └── repositories/                    # Implementaciones concretas de domain/.../repositories.py
+│   │   │   └── repositories/                    # Implementaciones concretas de los {Entidad}Repository de domain/.../ports.py
 │   │   ├── {broker_driver_dir}/                 # Daemons/suscriptores para mensajería (si aplica)
 │   │   └── settings/                            # Configuración y Logging Centralizado
 │   │       ├── __init__.py                      # (0 bytes obligatorio)
@@ -189,13 +187,14 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 | `.env` | Hay valores locales o secretos que configurar (nunca en git). |
 | `domain/{ctx}/`, `application/{ctx}/`, `adapters/{ctx}/` | El contexto tiene código en esa capa. |
 | `entities.py`, `value_objects.py`, `services.py`, `events.py`, `exceptions.py` | El dominio tiene al menos un elemento de ese tipo. |
-| `repositories.py` | Hay persistencia. |
-| `ports.py` | Hay servicios externos. |
+| `ports.py` | El contexto necesita algo del exterior (persistencia, servicios externos, reloj). |
 | `domain/compartido/` | Dos o más contextos usan el mismo concepto de dominio. |
-| `use_cases/`, `dtos/`, `controllers/`, `gateways/` | Hay al menos una clase de ese tipo. |
-| `mappers/`, `presenters/`, `view_models/` | Hay una transformación real (ver sección 4.4). |
+| `use_cases/` | Hay al menos un caso de uso. |
+| `controllers/`, `presenters/`, `gateways/` | Se cumple su condición (ver "Funcionamiento del círculo 3"). |
+| `dtos.py`, `mappers.py` | Se cumple su condición de crecimiento (ver "Crecimiento de `application/`"). |
 | `infrastructure/fastapi/` y `routers/` | El sistema expone HTTP. |
 | `dependencies.py` | Los routers necesitan inyección de dependencias. |
+| `infrastructure/composicion/` | 2 o más entradas (HTTP, CLI, MQTT, tareas) arman casos de uso (ver "Composición"). |
 | `infrastructure/cli/` | Hay puntos de entrada por línea de comandos. |
 | `{orm_driver_dir}/` | Hay persistencia. |
 | `{broker_driver_dir}/` | Hay mensajería. |
@@ -275,12 +274,38 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 
 ---
 
-#### Puertos del Dominio: persistencia y servicios externos
+#### Puertos del Dominio: un solo `ports.py`
 
-| Archivo en `domain/{bounded_context}/` | Contiene | Nombre de la interfaz | Se implementa en |
+Todo lo que el contexto necesita del exterior se declara en `domain/{bounded_context}/ports.py`. El sufijo de la clase dice qué es; la implementación dice cómo se hace.
+
+| Necesidad | Nombre de la interfaz | Se implementa en |
+| :--- | :--- | :--- |
+| Persistencia | `{Entidad}Repository` | `infrastructure/{driver}/repositories/` |
+| Servicios externos: correo, APIs de terceros, chat, verificación antibots, reloj, generador de ids | `{Servicio}Gateway` | `adapters/{ctx}/gateways/`, como `{Tecnologia}{Servicio}Gateway` (ej. `SmtpCorreoGateway`) |
+
+* También van aquí los puertos que usa un solo caso de uso: no se declaran puertos en `application/`.
+* Los puertos usan tipos del dominio, nunca DTOs, porque `domain` no importa de `application`.
+
+---
+
+#### Crecimiento de `application/`: del MVP al proyecto maduro
+
+Cada pieza empieza en su forma mínima y crece por separado, cuando se cumple su condición. No hay un "modo MVP" o "modo maduro" para todo el proyecto.
+
+| Pieza | Forma inicial | Condición | Forma madura |
 | :--- | :--- | :--- | :--- |
-| `repositories.py` | Persistencia | `{Entidad}Repository` | `infrastructure/{driver}/repositories/` |
-| `ports.py` | Servicios externos: correo, APIs de terceros, chat, verificación antibots, reloj, generador de ids | `{Servicio}Gateway` | `adapters/{ctx}/gateways/`, como `{Tecnologia}{Servicio}Gateway` (ej. `SmtpCorreoGateway`) |
+| Request y Response | En el archivo de su caso de uso | El archivo supera las 400 líneas | `dtos/{nombre_caso_uso}.py` |
+| DTO compartido | No existe | Lo usan 2 o más casos de uso | `dtos.py`, o `dtos/compartidos.py` si ya existe `dtos/` |
+| Mapper | Función privada en el caso de uso | La usan 2 o más casos de uso | `mappers.py` |
+| `mappers.py` | Un archivo | Supera las 400 líneas | `mappers/{tema}.py` |
+| `use_cases/` | Carpeta plana | Más de 15 casos de uso | Dividir el contexto o, si es uno solo, subcarpetas por tema |
+
+* **No se adelanta:** sin condición cumplida, la pieza no se crea.
+* **No se posterga:** al cumplirse la condición, se divide en un commit propio, sin mezclarlo con una feature.
+* **La condición se mide:** líneas, usos o cantidad de archivos, nunca por criterio personal.
+* **Un caso de uso nunca importa de otro caso de uso:** lo compartido pasa a `dtos.py` o `mappers.py`.
+* **`dtos.py` y `dtos/` no conviven:** al crear la carpeta, `dtos.py` pasa a ser `dtos/compartidos.py`.
+* Un mapper existe solo si transforma algo. Si sería una copia directa, no se crea.
 
 ---
 
@@ -289,14 +314,101 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 Cuando un archivo supera las 400 líneas, se convierte en una carpeta del mismo nombre (`services.py` → `services/`), con un `__init__.py` de 0 bytes y archivos por tema con nombres descriptivos, sin subcarpetas.
 
 * **Cómo se cuenta:** con el criterio de `tests/test_god_components.py` (`count_lines`): no cuentan las líneas vacías ni las que empiezan con `#`; los docstrings sí cuentan.
-* **Aplica a:** los archivos de `domain/{bounded_context}/` (`entities`, `value_objects`, `services`, `repositories`, `ports`, `events`, `exceptions`) y a `infrastructure/fastapi/dependencies.py` (→ `dependencies/`, un archivo por contexto).
-* **No aplica a:** `application/` ni `adapters/`, que ya son carpetas con un concepto por archivo.
+* **Aplica a:** los archivos de `domain/{bounded_context}/` (`entities`, `value_objects`, `services`, `ports`, `events`, `exceptions`), a `dtos.py` y `mappers.py` de `application/{bounded_context}/`, y a `infrastructure/fastapi/dependencies.py` (→ `dependencies/`, un archivo por contexto).
+* **No aplica a:** `use_cases/`, que crece según la tabla anterior, ni a `adapters/`, que ya son carpetas con un concepto por archivo.
 
 ---
 
-#### `mappers/` y `presenters/` son opcionales
+#### Funcionamiento del círculo 3 (`adapters/`)
 
-Existen solo si transforman algo: conversión, cálculo, armado de texto o HTML, u ocultamiento de datos. Si sería una copia directa, el UseCase devuelve su `{X}Response` y el router lo entrega tal cual. Los que existan respetan los nombres y la pureza de su capa; no se exige uno por caso de uso ni que las carpetas existan.
+El círculo 3 hace una sola cosa: traducir entre el formato del mundo externo y el de los casos de uso. No decide reglas de negocio ni conoce FastAPI o la base de datos.
+
+```
+Entrada:  router (4) → controller (3) → caso de uso (2)
+Exterior: caso de uso (2) → puerto (1) ← gateway (3) → servicio externo
+Salida:   caso de uso (2) → Response → presenter (3) → router (4)
+```
+
+Si no hace falta un controller, el router o la CLI llama directo al caso de uso.
+
+| | Controller | Gateway | Presenter |
+| :--- | :--- | :--- | :--- |
+| **Traduce** | Entrada externa → `Request` | Dominio ↔ servicio externo | `Response` o excepción → formato de salida |
+| **Llama a** | Un caso de uso | Un servicio externo | Nadie: es puro |
+| **Errores** | Rechaza entradas mal formadas | Convierte errores técnicos en excepciones del dominio | Arma el mensaje visible |
+| **No debe** | Tener reglas de negocio | Devolver JSON crudo o tipos de la librería | Hacer I/O ni calcular reglas |
+
+**Cuándo se crea cada pieza:**
+
+| Pieza | Se crea si | Mientras tanto |
+| :--- | :--- | :--- |
+| `gateways/{tecnologia}_{servicio}.py` | Hay un puerto que implementar sin base de datos | No existe |
+| `controllers/{tema}.py` | La entrada no llega con la forma del `Request` (webhook, mensaje MQTT), o 2 o más entradas repiten la misma traducción | El router o la CLI llama al caso de uso |
+| `presenters/{tema}.py` | 2 o más entradas usan el mismo formato de salida | Función privada en el router, o se entrega el `Response` tal cual |
+
+No hay carpeta `view_models/`: el modelo de salida va en el archivo de su presenter.
+
+**Dónde se implementa un puerto:** si la implementación importa un ORM o un driver de base de datos, va en `infrastructure/{driver}/repositories/`. Cualquier otra va en `adapters/{bounded_context}/gateways/`.
+
+**Reglas:**
+* **La configuración entra por el constructor:** `adapters` no importa `Settings`. `infrastructure` crea el gateway y le pasa la URL, la clave o el cliente.
+* **Nada externo cruza hacia adentro:** ni respuestas de la librería, ni diccionarios crudos, ni sus excepciones.
+* **Los códigos HTTP quedan en el círculo 4:** el presenter arma el mensaje; el router elige el código (404, 409).
+* **Un adaptador no llama a otro:** quien coordina es el caso de uso.
+
+**Ejemplo de gateway:**
+
+```python
+"""src/adapters/ventas/gateways/http_cotizacion.py — Cotización del dólar por HTTP."""
+
+from decimal import Decimal
+
+import httpx
+
+from src.domain.ventas.exceptions import CotizacionNoDisponible
+from src.domain.ventas.ports import CotizacionGateway
+from src.domain.ventas.value_objects import Cotizacion
+
+
+class HttpCotizacionGateway(CotizacionGateway):
+    def __init__(self, cliente: httpx.Client, url: str) -> None:
+        self._cliente = cliente
+        self._url = url
+
+    def obtener_dolar(self) -> Cotizacion:
+        try:
+            respuesta = self._cliente.get(self._url)
+            respuesta.raise_for_status()
+            return Cotizacion(valor=Decimal(str(respuesta.json()["venta"])))
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, ArithmeticError) as error:
+            raise CotizacionNoDisponible() from error
+```
+
+---
+
+#### Composición: quién crea y conecta los objetos
+
+Componer es crear los repositorios y gateways, pasarles su configuración y dárselos al caso de uso. Siempre ocurre en `infrastructure/`.
+
+| Etapa | Condición | Dónde se arma |
+| :--- | :--- | :--- |
+| Inicial | Una sola entrada, por HTTP | `fastapi/dependencies.py` |
+| Madura | 2 o más entradas (HTTP, CLI, MQTT, tareas) arman casos de uso | `composicion/{bounded_context}.py` |
+
+* **`composicion/` no importa FastAPI:** en la etapa madura, `dependencies.py` solo envuelve sus funciones con `Depends`. Los routers no cambian.
+* **Un solo armado por caso de uso:** ninguna entrada repite el armado por su cuenta.
+* **`composicion/` no decide cuánto viven los recursos:** cada entrada abre y cierra su sesión de base de datos (por request en HTTP, por ejecución en la CLI, por mensaje en MQTT) y la pasa como argumento.
+
+```python
+# src/infrastructure/composicion/ventas.py
+def crear_registrar_venta(sesion: Session) -> RegistrarVentaUseCase:
+    return RegistrarVentaUseCase(SqlAlchemyVentaRepository(sesion))
+
+
+# src/infrastructure/fastapi/dependencies.py
+def get_registrar_venta(sesion: Session = Depends(get_sesion)) -> RegistrarVentaUseCase:
+    return crear_registrar_venta(sesion)
+```
 
 ---
 
