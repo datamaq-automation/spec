@@ -238,6 +238,14 @@
 
 El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido** está en todo proyecto. Lo demás se crea solo cuando se cumple su criterio: no se crean archivos ni carpetas vacíos para completar el árbol.
 
+**Carpetas vacías:**
+* **Sin `.gitkeep`:** no se versionan `.gitkeep`, `.keep` ni ningún archivo cuyo único fin sea conservar una carpeta vacía.
+* **Un paquete con solo `__init__.py` cuenta como carpeta vacía:** se crea junto con su primer módulo.
+* **Las carpetas de ejecución** (datos, logs, respaldos, informes, `tmp/`) van en `.gitignore`. Las crea quien escribe en ellas: el código con `mkdir(parents=True, exist_ok=True)` y los permisos que correspondan, o el script con `mkdir -p`.
+* **Excepción de la plantilla:** `backend/template/`, la plantilla de código de este spec, conserva `src/domain/`, `src/application/`, `src/adapters/`, `tests/integration/` y `tests/e2e/` con solo su `__init__.py`, para mostrar el esqueleto de capas. Un proyecto creado a partir de ella las borra si no las usa.
+* Lo verifica `tests/test_architecture.py`: no hay `.gitkeep` ni `.keep` en `git ls-files`, y ningún paquete tiene solo `__init__.py`, salvo la excepción de la plantilla.
+* *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla.
+
 **Requerido:**
 * `.env.example` y `.gitignore`.
 * `README.md` y `AGENTS.md`.
@@ -282,7 +290,7 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 ### 4.3. Especificación de Configuración & Logging Centralizado
 
 #### A. Gestión de Entorno (`.env`, `.env.example`, `.gitignore`)
-* **Regla de Seguridad:** El archivo `.env` contiene credenciales sensibles y **NUNCA** se commitea a Git. El archivo `.gitignore` debe excluir explícitamente `.env` y `.env.*` (excepto `!.env.example`) y `tmp/`. Si el sitio estático usa la variante copia, también excluye `public/{prefijo_activos}/`.
+* **Regla de Seguridad:** El archivo `.env` contiene credenciales sensibles y **NUNCA** se commitea a Git. El archivo `.gitignore` debe excluir explícitamente `.env` y `.env.*` (excepto `!.env.example`), `tmp/` y las carpetas que el sistema crea al ejecutarse (datos, logs, respaldos, informes). Si el sitio estático usa la variante copia, también excluye `public/{prefijo_activos}/`.
 * **Plantilla Canónica (`.env.example`):** Define todas las claves de configuración necesarias con valores ficticios o de desarrollo para guiar el setup local y pipelines de CI/CD.
 
 #### B. `src/infrastructure/settings/config.py` (Pydantic Settings)
