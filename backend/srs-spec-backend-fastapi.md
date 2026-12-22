@@ -94,7 +94,7 @@
 * **ORM & Persistencia:** `{reemplazar_orm_ej_SQLAlchemy_2_0_SQLModel}` con soporte asíncrono.
 * **Broker & Mensajería (Opcional):** `{reemplazar_broker_ej_MQTT_Kafka_RabbitMQ_Redis}` con `{driver_broker_ej_aiokafka_paho_redis_asyncio}`.
 * **Estilos (Opcional):** CSS plano, sin preprocesadores ni paso de build (ver "Estilos CSS").
-* **JavaScript del sitio (Opcional):** módulos ES sin build. Node solo en desarrollo y CI, para eslint y `node --test` (ver "JavaScript del sitio").
+* **JavaScript del sitio (Opcional):** módulos ES sin build, para el sitio que sirve el backend. Una aplicación frontend con framework y build (Vue, Vite, TypeScript) es otro proyecto y se rige por [`srs-spec-frontend-vue-vite.md`](../frontend/srs-spec-frontend-vue-vite.md). Node solo en desarrollo y CI, para eslint y `node --test` (ver "JavaScript del sitio").
 * **Scripts (Opcional):** Bash solo para orquestar comandos externos, con shellcheck obligatorio (ver "Scripts de shell").
 * **Plantillas (Opcional):** Jinja2 para todo HTML o texto que arme el backend: un sitio estático, generado antes del despliegue, y correos o informes, renderizados en ejecución. Nunca como respuesta de una ruta (ver "Plantillas con Jinja2").
 * **Testing:** Pytest (`pytest-asyncio`, `httpx`).
@@ -224,6 +224,7 @@
 └── tests/
     ├── __init__.py                              # (0 bytes obligatorio)
     ├── test_architecture.py                     # Validador AST del Guantelete de Restricciones
+    ├── excepciones.py                           # (Cuando aplique) Excepciones declaradas, una por regla (regla 9)
     ├── unit/                                    # Pruebas unitarias de domain y use_cases
     ├── integration/                             # Pruebas de integración con DB/broker
     ├── e2e/                                     # Pruebas de endpoints FastAPI (httpx.AsyncClient)
@@ -242,8 +243,8 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 * **Sin `.gitkeep`:** no se versionan `.gitkeep`, `.keep` ni ningún archivo cuyo único fin sea conservar una carpeta vacía.
 * **Un paquete con solo `__init__.py` cuenta como carpeta vacía:** se crea junto con su primer módulo.
 * **Las carpetas de ejecución** (datos, logs, respaldos, informes, `tmp/`) van en `.gitignore`. Las crea quien escribe en ellas: el código con `mkdir(parents=True, exist_ok=True)` y los permisos que correspondan, o el script con `mkdir -p`.
-* **Excepción de la plantilla:** `backend/template/`, la plantilla de código de este spec, conserva `src/domain/`, `src/application/`, `src/adapters/`, `tests/integration/` y `tests/e2e/` con solo su `__init__.py`, para mostrar el esqueleto de capas. Un proyecto creado a partir de ella las borra si no las usa.
-* Lo verifica `tests/test_architecture.py`: no hay `.gitkeep` ni `.keep` en `git ls-files`, y ningún paquete tiene solo `__init__.py`, salvo la excepción de la plantilla.
+* **Excepción de la plantilla:** `backend/template/`, la plantilla de código de este spec, conserva `src/domain/`, `src/application/`, `src/adapters/`, `tests/integration/` y `tests/e2e/` con solo su `__init__.py`, para mostrar el esqueleto de capas. Están declaradas en su `tests/excepciones.py` con la regla `test_sin_carpetas_vacias`. Un proyecto creado a partir de ella no tiene que hacer nada: cuando una de esas carpetas recibe su primer módulo, la excepción caduca (regla 9) y el test pide borrarla. Una carpeta que el proyecto no use, la borra.
+* Lo verifica `test_sin_carpetas_vacias`, en `tests/test_architecture.py`: no hay `.gitkeep` ni `.keep` en `git ls-files`, y ningún paquete tiene solo `__init__.py`, salvo las excepciones declaradas.
 * *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla.
 
 **Requerido:**
@@ -364,10 +365,11 @@ Todo lo que el contexto necesita del exterior se declara en `domain/{bounded_con
 | Necesidad | Nombre de la interfaz | Se implementa en |
 | :--- | :--- | :--- |
 | Persistencia | `{Entidad}Repository` | `infrastructure/{driver}/repositories/` |
-| Servicios externos: correo, APIs de terceros, chat, verificación antibots, reloj, generador de ids, archivos de `data/` | `{Servicio}Gateway` | `adapters/{ctx}/gateways/`, como `{Tecnologia}{Servicio}Gateway` (ej. `SmtpCorreoGateway`) |
+| Servicios externos y capacidades técnicas intercambiables (correo, APIs, chat, antibots, reloj, ids, `data/`, o motores puros de NLP/DSP/IR/ML que no sean *Core Domain*) | `{Servicio}Gateway` | `adapters/{ctx}/gateways/`, como `{Tecnologia}{Servicio}Gateway` (ej. `SmtpCorreoGateway`, `HmmVozGateway`) |
 
 * También van aquí los puertos que usa un solo caso de uso: no se declaran puertos en `application/`.
 * Los puertos usan tipos del dominio, nunca DTOs, porque `domain` no importa de `application`.
+* `ports.py` **solo** declara interfaces (`Protocol` o `ABC`): nunca define `@dataclass`, Value Objects ni entidades auxiliares (que van en `value_objects.py` o `entities.py`), y cada interfaz respeta el sufijo `Repository` o `Gateway`.
 
 ---
 
@@ -399,6 +401,7 @@ Cuando un archivo supera las 400 líneas, se convierte en una carpeta del mismo 
 * **Cómo se cuenta:** con el criterio de `tests/test_god_components.py` (`count_lines`): no cuentan las líneas vacías ni las que empiezan con `#`; los docstrings sí cuentan.
 * **Aplica a:** los archivos de `domain/{bounded_context}/` (`entities`, `value_objects`, `services`, `ports`, `events`, `exceptions`), a `dtos.py` y `mappers.py` de `application/{bounded_context}/`, y a `infrastructure/fastapi/dependencies.py` (→ `dependencies/`, un archivo por contexto).
 * **No aplica a:** `use_cases/`, que crece según la tabla anterior, ni a `adapters/`, que ya son carpetas con un concepto por archivo.
+* **Qué va en `services/` y cuándo dividir el contexto:** la ausencia de I/O es condición necesaria pero no suficiente para ubicar código en `domain/{bounded_context}/services/`. Solo van reglas de negocio expresadas en lenguaje ubicuo (sin I/O ni librerías científicas/ML pesadas); los algoritmos técnicos intercambiables van detrás de un puerto (`ports.py`) en `adapters/{ctx}/gateways/`. Si `services/` supera los 10 archivos o mezcla subdominios técnicos distintos (ej. `voz`, `busqueda`), se divide en otro bounded context.
 
 ---
 
@@ -680,6 +683,8 @@ El CSS es opcional y tiene dos casos. Un proyecto sin sitio ni correos HTML no t
 
 Es opcional: existe si el sitio tiene comportamiento en el navegador. Un proyecto sin sitio, o con un sitio que solo muestra contenido, no tiene JS.
 
+Este spec es para un proyecto backend: el JS es el de las páginas que genera con Jinja2, sin framework ni build. Una aplicación frontend (Vue, Vite, TypeScript) es otro proyecto, con su propio repo, y se rige por [`srs-spec-frontend-vue-vite.md`](../frontend/srs-spec-frontend-vue-vite.md).
+
 * **Módulos ES sin build:** el navegador carga los `.js` tal como están en git. No hay TypeScript, bundler ni minificación. Node se usa solo en desarrollo y en CI (eslint y `node --test`), nunca en producción.
 * **Import map generado:** el generador escribe un `<script type="importmap">` con todos los módulos de `static/js/`, cada uno con `?v=__VERSION__`. El mapa sale de los archivos, nunca de una lista escrita a mano: un módulo que no está en el mapa se pide sin versión, y el navegador puede usar una copia vieja.
 
@@ -878,7 +883,7 @@ Ningún otro `.md` va en la raíz.
    * Las fórmulas son código del dominio (`services.py`); sus parámetros siguen esta tabla.
    * **Un valor no se copia:** ni en otro archivo de Python, ni en plantillas, ni en JS. Las plantillas y el JS lo reciben del generador (ver "Plantillas con Jinja2").
 5. **Controladores Delgados (*Thin Controllers*):**
-   * Los routers en `infrastructure/fastapi/routers/` no contienen lógica de negocio ni importan ORMs directamente; delegan exclusivamente en `adapters/controllers/` o `application/use_cases/`.
+   * Los routers en `infrastructure/fastapi/routers/` y los comandos en `infrastructure/cli/` no contienen lógica de negocio, no importan ORMs ni llaman directamente a `domain/*/services`; delegan exclusivamente en `adapters/controllers/` o `application/use_cases/` (solo `infrastructure/composicion/` y `dependencies` arman e inyectan dependencias).
 6. **Imports Absolutos:**
    * Prohibidos los imports relativos (`from . import ...` o `from .. import ...`). Se exige siempre sintaxis absoluta `from src....`.
 7. **Tipado Estricto Exhaustivo:**
@@ -887,7 +892,36 @@ Ningún otro `.md` va en la raíz.
    * Todo archivo fuente `.py` en `src/` y `tests/` debe comenzar con un docstring o comentario indicando su ruta relativa exacta respecto a la raíz del repositorio (e.g. `"""src/main.py — ..."""` o `"""tests/test_architecture.py — ..."""`). Se excluyen terminantemente los archivos `__init__.py` que deben tener exactamente 0 bytes según la Regla 2.
 
 9. **Excepciones Declaradas, No Ocultas:**
-   * Todo código o carpeta del proyecto que la plantilla no cubra (ej. scripts programados en `infrastructure/operacion/`, o carpetas de tests adicionales como `tests/concurrencia/`) se declara de forma explícita en el validador de arquitectura. No queda fuera de su control por omisión.
+   * **El árbol se verifica:** cada archivo de `src/` y `tests/` coincide con un patrón del árbol de 4.2 (`ARBOL`, dentro de `tests/test_architecture.py`), o está declarado como excepción. Los marcadores del árbol (`{bounded_context}`, `{driver}`, `{tema}`) aceptan cualquier nombre válido. El resto del repo lo cubren sus propias reglas: la lista cerrada de la raíz, `docs/` (ver "Documentación") y los scripts (ver "Scripts de shell").
+   * **Cada excepción exime de una sola regla**, y se declara en `tests/excepciones.py`, la única lista de excepciones del proyecto. La usan todos los tests: `test_architecture.py`, `test_documentacion.py`, `test_css.py`, `test_convenciones.py` y los demás.
+
+     ```python
+     """tests/excepciones.py — Excepciones declaradas a las reglas del spec (regla 9)."""
+
+     from dataclasses import dataclass
+
+
+     @dataclass(frozen=True)
+     class Excepcion:
+         regla: str   # Nombre del test que exime (ej. "test_arbol_canonico")
+         ruta: str    # Archivo o carpeta, relativo a la raíz; una carpeta termina en "/"
+         motivo: str  # Por qué no cumple todavía
+         issue: str   # URL del issue que sigue la deuda
+
+
+     EXCEPCIONES: tuple[Excepcion, ...] = (
+         Excepcion(
+             regla="test_arbol_canonico",
+             ruta="src/infrastructure/operacion/",
+             motivo="Scripts programados anteriores al spec; pasan a infrastructure/cli/.",
+             issue="https://github.com/{organizacion}/{repo}/issues/{numero}",
+         ),
+     )
+     ```
+
+   * **Cada excepción es válida:** su `regla` es el nombre de un test que existe, su `ruta` existe, su `issue` es la URL de un issue y no hay dos excepciones iguales. Lo verifica `test_excepciones_validas`.
+   * **Las excepciones caducan solas:** cada test, al terminar, falla si una excepción de su regla no se usó, porque la ruta ya cumple o ya no existe. El mensaje pide borrarla. Así la lista solo tiene deuda real.
+   * `tests/excepciones.py` se crea con la primera excepción. Sin el archivo, no hay excepciones.
    * *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla; la implementación de referencia está en curso.
 
 10. **Jinja2 Solo en `infrastructure/plantillas/`:**
@@ -906,18 +940,21 @@ Ningún otro `.md` va en la raíz.
 
 Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro de un marco de verificación estricto, automatizado y determinista donde ningún código se fusiona a producción sin superar el 100% de los invariantes formales.
 
-### 5.2. Las 11 Baterías del Guantelete (`tests/test_architecture.py`)
+### 5.2. Las 14 Baterías del Guantelete (`tests/test_architecture.py`)
 1. **`test_no_hardcoded_secrets`:** Detecta y bloquea contraseñas, tokens JWT, API keys o connection strings quemadas en código fuente.
 2. **`test_no_raw_sql_formatting`:** Prohíbe concatenación de strings o f-strings en `text(...)` para mitigar vectores de SQL Injection (OWASP).
 3. **`test_no_os_environ_direct_access`:** Prohíbe el acceso directo a `os.environ` u `os.getenv` fuera de `src/infrastructure/settings/config.py`.
 4. **`test_domain_isolation`:** Garantiza que el Core de Dominio (`src/domain`) sea 100% puro y no importe frameworks ni librerías de I/O.
-5. **`test_application_and_adapters_layers`:** Valida la regla de dependencia de capas (Application desacoplada y Thin Controllers sin acceso a ORMs). En `src/adapters` prohíbe importar `fastapi`, `starlette`, `src.infrastructure`, `src.main`, ORMs (`sqlalchemy`, `sqlmodel`, `tortoise`) y drivers de base de datos (`pymysql`, `psycopg`, `psycopg2`, `asyncpg`).
+5. **`test_application_and_adapters_layers`:** Valida la regla de dependencia de capas (Application desacoplada y Thin Controllers sin acceso a ORMs ni saltos de capa). En `src/adapters` prohíbe importar `fastapi`, `starlette`, `src.infrastructure`, `src.main`, ORMs (`sqlalchemy`, `sqlmodel`, `tortoise`) y drivers de base de datos (`pymysql`, `psycopg`, `psycopg2`, `asyncpg`), y en `src/infrastructure/fastapi/routers/` y `src/infrastructure/cli/` prohíbe importar `src.domain.*.services` directamente (deben entrar por `application/use_cases/` o `adapters/controllers/`).
 6. **`test_function_return_types`:** Exige que el 100% de las funciones en `src/domain` y `src/application` declaren tipo de retorno explícito (`-> Type`).
 7. **`test_function_arg_types`:** Exige que todos los parámetros de funciones en `domain` y `application` declaren Type Annotations.
 8. **`test_init_files_must_be_empty`:** Comprueba que todos los `__init__.py` en `src/` y `tests/` tengan exactamente 0 bytes (sin código, docstrings ni imports).
 9. **`test_no_relative_imports`:** Prohíbe imports relativos en `src/` (`from . import ...` o `from .. import ...`), obligando al uso de imports absolutos (`from src...`).
 10. **`test_no_unstructured_prints`:** Prohíbe llamadas a `print()` en código de producción (`src/`), exigiendo logging formal.
 11. **`test_relative_path_headers`:** Exige que todo archivo `.py` en `src/` y `tests/` comience con un docstring o comentario con su ruta relativa exacta (excluyendo `__init__.py` que debe tener 0 bytes).
+12. **`test_arbol_canonico`:** Exige que cada archivo de `src/` y `tests/` coincida con un patrón del árbol de 4.2 o esté declarado como excepción (regla 9).
+13. **`test_excepciones_validas`:** Exige que cada excepción de `tests/excepciones.py` nombre un test que existe, una ruta que existe y la URL de un issue, sin duplicados (regla 9).
+14. **`test_sin_carpetas_vacias`:** Prohíbe `.gitkeep`, `.keep` y paquetes con solo `__init__.py`, salvo las excepciones declaradas (ver "Carpetas vacías").
 
 ### 5.3. Detección Determinística de Código Muerto y Sobreingeniería (`tests/test_clean_design.py`)
 Complementando el Guantelete y el detector de Componentes Dios, el archivo `tests/test_clean_design.py` analiza el AST local ($0 tokens) para evitar los sesgos de sobreingeniería y código residual típicos de agentes IA:
