@@ -245,7 +245,6 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 * **Las carpetas de ejecución** (datos, logs, respaldos, informes, `tmp/`) van en `.gitignore`. Las crea quien escribe en ellas: el código con `mkdir(parents=True, exist_ok=True)` y los permisos que correspondan, o el script con `mkdir -p`.
 * **Excepción de la plantilla:** `backend/template/`, la plantilla de código de este spec, conserva `src/domain/`, `src/application/`, `src/adapters/`, `tests/integration/` y `tests/e2e/` con solo su `__init__.py`, para mostrar el esqueleto de capas. Están declaradas en su `tests/excepciones.py` con la regla `test_sin_carpetas_vacias`. Un proyecto creado a partir de ella no tiene que hacer nada: cuando una de esas carpetas recibe su primer módulo, la excepción caduca (regla 9) y el test pide borrarla. Una carpeta que el proyecto no use, la borra.
 * Lo verifica `test_sin_carpetas_vacias`, en `tests/test_architecture.py`: no hay `.gitkeep` ni `.keep` en `git ls-files`, y ningún paquete tiene solo `__init__.py`, salvo las excepciones declaradas.
-* *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla.
 
 **Requerido:**
 * `.env.example` y `.gitignore`.
@@ -922,13 +921,11 @@ Ningún otro `.md` va en la raíz.
    * **Cada excepción es válida:** su `regla` es el nombre de un test que existe, su `ruta` existe, su `issue` es la URL de un issue y no hay dos excepciones iguales. Lo verifica `test_excepciones_validas`.
    * **Las excepciones caducan solas:** cada test, al terminar, falla si una excepción de su regla no se usó, porque la ruta ya cumple o ya no existe. El mensaje pide borrarla. Así la lista solo tiene deuda real.
    * `tests/excepciones.py` se crea con la primera excepción. Sin el archivo, no hay excepciones.
-   * *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla; la implementación de referencia está en curso.
 
 10. **Jinja2 Solo en `infrastructure/plantillas/`:**
    * Solo `src/infrastructure/plantillas/` importa `jinja2`. Los gateways y la CLI reciben `renderizar` por constructor o argumento.
    * Quedan prohibidos `fastapi.templating`, `Jinja2Templates` y `TemplateResponse`: ninguna ruta renderiza plantillas en cada request.
    * Ningún texto literal de `src/` contiene `<!DOCTYPE` ni `<html` (sin distinguir mayúsculas): un documento HTML completo sale de una plantilla con autoescape. Los fragmentos armados en Python escapan cada valor con `html.escape`, que sigue permitido.
-   * *Nota:* `tests/test_architecture.py` de la plantilla todavía no verifica esta regla.
 
 ---
 
@@ -940,7 +937,7 @@ Ningún otro `.md` va en la raíz.
 
 Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro de un marco de verificación estricto, automatizado y determinista donde ningún código se fusiona a producción sin superar el 100% de los invariantes formales.
 
-### 5.2. Las 14 Baterías del Guantelete (`tests/test_architecture.py`)
+### 5.2. Las 16 Baterías del Guantelete (`tests/test_architecture.py`)
 1. **`test_no_hardcoded_secrets`:** Detecta y bloquea contraseñas, tokens JWT, API keys o connection strings quemadas en código fuente.
 2. **`test_no_raw_sql_formatting`:** Prohíbe concatenación de strings o f-strings en `text(...)` para mitigar vectores de SQL Injection (OWASP).
 3. **`test_no_os_environ_direct_access`:** Prohíbe el acceso directo a `os.environ` u `os.getenv` fuera de `src/infrastructure/settings/config.py`.
@@ -955,6 +952,8 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 12. **`test_arbol_canonico`:** Exige que cada archivo de `src/` y `tests/` coincida con un patrón del árbol de 4.2 o esté declarado como excepción (regla 9).
 13. **`test_excepciones_validas`:** Exige que cada excepción de `tests/excepciones.py` nombre un test que existe, una ruta que existe y la URL de un issue, sin duplicados (regla 9).
 14. **`test_sin_carpetas_vacias`:** Prohíbe `.gitkeep`, `.keep` y paquetes con solo `__init__.py`, salvo las excepciones declaradas (ver "Carpetas vacías").
+15. **`test_ports_hygiene`:** Exige que `domain/*/ports.py` solo declare `Protocol`/`ABC` (sin `@dataclass`/VOs) y use sufijos `*Repository` o `*Gateway`.
+16. **`test_jinja2_isolation`:** Exige que `jinja2` solo se importe en `src/infrastructure/plantillas/`, prohíbe `TemplateResponse`/`Jinja2Templates` y bloquea `<!DOCTYPE`/`<html` literal en `src/` (regla 10).
 
 ### 5.3. Detección Determinística de Código Muerto y Sobreingeniería (`tests/test_clean_design.py`)
 Complementando el Guantelete y el detector de Componentes Dios, el archivo `tests/test_clean_design.py` analiza el AST local ($0 tokens) para evitar los sesgos de sobreingeniería y código residual típicos de agentes IA:
