@@ -29,8 +29,10 @@ Uso:
 from __future__ import annotations
 
 import ast
+import importlib.util
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -166,7 +168,9 @@ def verify_domain_isolation(root_dir: Path | None = None) -> list[str]:
             imports = extract_imports(tree)
             for module_name, lineno, _ in imports:
                 if any(module_name.startswith(pkg) for pkg in domain_forbidden):
-                    errors.append(f"[DOMINIO VIOLADO] {rel_path}:{lineno} importa módulo prohibido '{module_name}'.")
+                    errors.append(
+                        f"[DOMINIO VIOLADO] {rel_path}:{lineno} importa módulo prohibido '{module_name}'."
+                    )
 
     return errors
 
@@ -231,20 +235,38 @@ def verify_application_and_adapters_layers(root_dir: Path | None = None) -> list
 
             imports = extract_imports(tree)
             for module_name, lineno, _ in imports:
-                if "src/application" in rel_path and any(module_name.startswith(pkg) for pkg in application_forbidden):
-                    errors.append(f"[APLICACIÓN VIOLADA] {rel_path}:{lineno} importa módulo prohibido '{module_name}'.")
+                if "src/application" in rel_path and any(
+                    module_name.startswith(pkg) for pkg in application_forbidden
+                ):
+                    errors.append(
+                        f"[APLICACIÓN VIOLADA] {rel_path}:{lineno} importa módulo prohibido '{module_name}'."
+                    )
 
-                elif "src/adapters" in rel_path and any(module_name.startswith(pkg) for pkg in adapters_forbidden):
+                elif "src/adapters" in rel_path and any(
+                    module_name.startswith(pkg) for pkg in adapters_forbidden
+                ):
                     errors.append(
                         f"[ADAPTADORES VIOLADO] {rel_path}:{lineno} importa módulo prohibido '{module_name}'."
                     )
 
                 elif (
-                    "src/infrastructure/fastapi/routers" in rel_path or "src/infrastructure/fastapi/routes" in rel_path
+                    "src/infrastructure/fastapi/routers" in rel_path
+                    or "src/infrastructure/fastapi/routes" in rel_path
+                    or "src/infrastructure/cli" in rel_path
                 ):
-                    if any(module_name.startswith(pkg) for pkg in ("sqlalchemy", "sqlmodel")):
+                    is_router = (
+                        "src/infrastructure/fastapi/routers" in rel_path
+                        or "src/infrastructure/fastapi/routes" in rel_path
+                    )
+                    if is_router and any(
+                        module_name.startswith(pkg) for pkg in ("sqlalchemy", "sqlmodel")
+                    ):
                         errors.append(
                             f"[THIN CONTROLLER VIOLADO] {rel_path}:{lineno} importa '{module_name}' directamente (debe delegar en use cases)."
+                        )
+                    if re.match(r"^src\.domain\.[^.]+\.services(\.|$)", module_name):
+                        errors.append(
+                            f"[SALTO DE CAPA VIOLADO] {rel_path}:{lineno} importa '{module_name}' directamente (debe delegar en application/use_cases o adapters/controllers)."
                         )
 
     return errors
@@ -319,7 +341,11 @@ def verify_function_return_types(root_dir: Path | None = None) -> list[str]:
                     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                         func_name = node.name
                         # Ignorar métodos mágicos especiales excepto __init__
-                        if func_name.startswith("__") and func_name.endswith("__") and func_name != "__init__":
+                        if (
+                            func_name.startswith("__")
+                            and func_name.endswith("__")
+                            and func_name != "__init__"
+                        ):
                             continue
 
                         if func_name != "__init__" and node.returns is None:
@@ -364,7 +390,11 @@ def verify_function_arg_types(root_dir: Path | None = None) -> list[str]:
                 for node in ast.walk(tree):
                     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                         func_name = node.name
-                        if func_name.startswith("__") and func_name.endswith("__") and func_name != "__init__":
+                        if (
+                            func_name.startswith("__")
+                            and func_name.endswith("__")
+                            and func_name != "__init__"
+                        ):
                             continue
 
                         for arg in node.args.args:
@@ -404,7 +434,11 @@ def verify_no_unstructured_prints(root_dir: Path | None = None) -> list[str]:
                 continue
 
             for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print":
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "print"
+                ):
                     errors.append(
                         f"[OBSERVABILIDAD] {rel_path}:{node.lineno} uso de 'print()' en producción. Utilice logging o structlog."
                     )
@@ -468,7 +502,9 @@ def verify_no_hardcoded_secrets(root_dir: Path | None = None) -> list[str]:
                         continue
                     for pattern, desc in suspicious_patterns:
                         if pattern.search(line):
-                            errors.append(f"[SECRETO HARDCODEADO] {rel_path}:{lineno} {desc}. Centralice en Settings.")
+                            errors.append(
+                                f"[SECRETO HARDCODEADO] {rel_path}:{lineno} {desc}. Centralice en Settings."
+                            )
             except Exception:
                 pass
 
@@ -653,24 +689,27 @@ def test_no_hardcoded_secrets():
 def test_no_raw_sql_formatting():
     """Restricción 2: Prohibida concatenación o f-strings en SQL crudo (text()). Riesgo de SQLi."""
     errors = verify_no_raw_sql_formatting()
-    assert not errors, f"\n❌ Se detectaron {len(errors)} usos inseguros de SQL crudo:\n\n" + "\n".join(
-        f"  • {err}" for err in errors
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} usos inseguros de SQL crudo:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
     )
 
 
 def test_no_os_environ_direct_access():
     """Restricción 3: Prohibido acceder a os.environ u os.getenv fuera de Settings."""
     errors = verify_no_os_environ_direct_access()
-    assert not errors, f"\n❌ Se detectaron {len(errors)} accesos no centralizados al entorno:\n\n" + "\n".join(
-        f"  • {err}" for err in errors
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} accesos no centralizados al entorno:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
     )
 
 
 def test_domain_isolation():
     """Restricción 2: El Core de Dominio no debe depender de frameworks ni I/O."""
     errors = verify_domain_isolation()
-    assert not errors, f"\n❌ Se detectaron {len(errors)} violaciones de aislamiento de dominio:\n\n" + "\n".join(
-        f"  • {err}" for err in errors
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} violaciones de aislamiento de dominio:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
     )
 
 
@@ -686,8 +725,9 @@ def test_application_and_adapters_layers():
 def test_function_return_types():
     """Restricción 4: 100% de funciones en domain y application deben especificar tipo de retorno explícito."""
     errors = verify_function_return_types()
-    assert not errors, f"\n❌ Se detectaron {len(errors)} funciones sin tipo de retorno:\n\n" + "\n".join(
-        f"  • {err}" for err in errors
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} funciones sin tipo de retorno:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
     )
 
 
@@ -702,16 +742,18 @@ def test_function_arg_types():
 def test_init_files_must_be_empty():
     """Restricción 6: El 100% de los archivos __init__.py deben tener exactamente 0 bytes."""
     errors = verify_init_files_empty()
-    assert not errors, f"\n❌ Se detectaron {len(errors)} archivos __init__.py no vacíos:\n\n" + "\n".join(
-        f"  • {err}" for err in errors
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} archivos __init__.py no vacíos:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
     )
 
 
 def test_no_relative_imports():
     """Restricción 7: Todos los imports en src/ deben ser absolutos ('from src...')."""
     errors = verify_no_relative_imports()
-    assert not errors, f"\n❌ Se detectaron {len(errors)} imports relativos prohibidos:\n\n" + "\n".join(
-        f"  • {err}" for err in errors
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} imports relativos prohibidos:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
     )
 
 
@@ -726,8 +768,418 @@ def test_no_unstructured_prints():
 def test_relative_path_headers():
     """Restricción 9: Todo archivo .py (excepto __init__.py) debe comenzar con su ruta relativa."""
     errors = verify_relative_path_headers()
-    assert not errors, f"\n❌ Se detectaron {len(errors)} archivos sin cabecera de path relativo:\n\n" + "\n".join(
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} archivos sin cabecera de path relativo:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
+    )
+
+
+# ==============================================================================
+# 10. Higiene de Puertos, Jinja2 y Regla 9 (Árbol, Excepciones, Carpetas Vacías)
+# ==============================================================================
+
+_ARBOL_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(p)
+    for p in (
+        r"^src/__init__\.py$",
+        r"^src/main\.py$",
+        r"^src/domain/__init__\.py$",
+        r"^src/domain/[^/]+/__init__\.py$",
+        r"^src/domain/[^/]+/(entities|value_objects|services|ports|events|exceptions)\.py$",
+        r"^src/domain/[^/]+/(entities|value_objects|services|ports|events|exceptions)/(__init__|[^/]+)\.py$",
+        r"^src/application/__init__\.py$",
+        r"^src/application/[^/]+/__init__\.py$",
+        r"^src/application/[^/]+/(dtos|mappers)\.py$",
+        r"^src/application/[^/]+/(dtos|mappers)/(__init__|[^/]+)\.py$",
+        r"^src/application/[^/]+/use_cases/(.+/)?[^/]+\.py$",
+        r"^src/adapters/__init__\.py$",
+        r"^src/adapters/[^/]+/__init__\.py$",
+        r"^src/adapters/[^/]+/(controllers|presenters|gateways)/(.+/)?[^/]+\.py$",
+        r"^src/adapters/[^/]+/migraciones_sql/.+\.sql$",
+        r"^src/infrastructure/__init__\.py$",
+        r"^src/infrastructure/fastapi/__init__\.py$",
+        r"^src/infrastructure/fastapi/app\.py$",
+        r"^src/infrastructure/fastapi/dependencies\.py$",
+        r"^src/infrastructure/fastapi/dependencies/(__init__|[^/]+)\.py$",
+        r"^src/infrastructure/fastapi/routers/(.+/)?[^/]+\.py$",
+        r"^src/infrastructure/composicion/(__init__|[^/]+)\.py$",
+        r"^src/infrastructure/cli/(__init__|[^/]+)\.py$",
+        r"^src/infrastructure/plantillas/(__init__|[^/]+)\.py$",
+        r"^src/infrastructure/settings/(__init__|config|logger)\.py$",
+        r"^src/infrastructure/[^/]+/__init__\.py$",
+        r"^src/infrastructure/[^/]+/(models|repositories)/(.+/)?[^/]+\.py$",
+        r"^tests/__init__\.py$",
+        r"^tests/conftest\.py$",
+        r"^tests/excepciones\.py$",
+        r"^tests/test_[^/]+\.py$",
+        r"^tests/(unit|integration|e2e|frontend)/(.+/)?[^/]+\.py$",
+        r"^tests/(docs|scripts|deploy)/(__init__|[^/]+)\.py$",
+        r"^tests/frontend/js/[^/]+\.test\.mjs$",
+    )
+)
+
+
+def _load_exceptions(
+    root: Path, regla: str | None = None
+) -> tuple[list[dict[str, str]], list[str]]:
+    """Carga EXCEPCIONES desde tests/excepciones.py si existe."""
+    exc_file = root / "tests" / "excepciones.py"
+    if not exc_file.exists():
+        return [], []
+
+    spec = importlib.util.spec_from_file_location("_project_excepciones", exc_file)
+    if spec is None or spec.loader is None:
+        return [], [f"[EXCEPCIONES] No se pudo cargar {exc_file.relative_to(root).as_posix()}."]
+
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        return [], [f"[EXCEPCIONES] Error al importar tests/excepciones.py: {exc}"]
+
+    raw = getattr(module, "EXCEPCIONES", ())
+    items: list[dict[str, str]] = []
+    for entry in raw:
+        item = {
+            "regla": str(getattr(entry, "regla", "")),
+            "ruta": str(getattr(entry, "ruta", "")),
+            "motivo": str(getattr(entry, "motivo", "")),
+            "issue": str(getattr(entry, "issue", "")),
+        }
+        if regla is None or item["regla"] == regla:
+            items.append(item)
+    return items, []
+
+
+def _match_exception(
+    rel_path: str,
+    exceptions: list[dict[str, str]],
+    used: set[tuple[str, str]],
+) -> bool:
+    """Devuelve True si rel_path coincide con alguna excepción y la marca como usada."""
+    normalized = rel_path.rstrip("/")
+    for exc in exceptions:
+        ruta = exc["ruta"]
+        if ruta.endswith("/"):
+            prefix = ruta.rstrip("/")
+            if normalized == prefix or normalized.startswith(prefix + "/"):
+                used.add((exc["regla"], ruta))
+                return True
+        elif normalized == ruta:
+            used.add((exc["regla"], ruta))
+            return True
+    return False
+
+
+def _expired_exception_errors(
+    exceptions: list[dict[str, str]],
+    used: set[tuple[str, str]],
+) -> list[str]:
+    """Reporta excepciones declaradas que no se usaron (caducadas)."""
+    errors: list[str] = []
+    for exc in exceptions:
+        key = (exc["regla"], exc["ruta"])
+        if key not in used:
+            errors.append(
+                f"[EXCEPCIÓN CADUCADA] '{exc['ruta']}' en tests/excepciones.py para '{exc['regla']}' "
+                "ya cumple o no existe; borrala de tests/excepciones.py."
+            )
+    return errors
+
+
+def _base_name(base: ast.expr) -> str:
+    if isinstance(base, ast.Name):
+        return base.id
+    if isinstance(base, ast.Attribute):
+        return base.attr
+    if isinstance(base, ast.Subscript):
+        return _base_name(base.value)
+    return ""
+
+
+def verify_ports_hygiene(root_dir: Path | None = None) -> list[str]:
+    """Verifica que domain/*/ports.py solo declare Protocol/ABC con sufijo Repository o Gateway."""
+    root = root_dir or find_project_root()
+    domain_dir = root / "src" / "domain"
+    if not domain_dir.exists():
+        return []
+
+    exceptions, errors = _load_exceptions(root, "test_ports_hygiene")
+    used: set[tuple[str, str]] = set()
+
+    for current_root, _, files in os.walk(domain_dir):
+        for file in files:
+            if not file.endswith(".py") or file == "__init__.py":
+                continue
+            full_path = Path(current_root) / file
+            rel_path = full_path.relative_to(root).as_posix()
+            if not (rel_path.endswith("/ports.py") or "/ports/" in rel_path):
+                continue
+            if _match_exception(rel_path, exceptions, used):
+                continue
+
+            tree = parse_ast_safely(full_path)
+            if not tree:
+                continue
+
+            for node in tree.body if isinstance(tree, ast.Module) else ():
+                if not isinstance(node, ast.ClassDef):
+                    continue
+                bases = {_base_name(b) for b in node.bases}
+                if not (bases & {"Protocol", "ABC"}):
+                    errors.append(
+                        f"[PORTS VIOLADO] {rel_path}:{node.lineno} clase '{node.name}' no hereda de Protocol/ABC "
+                        "(los VOs/dataclasses van en value_objects.py)."
+                    )
+                if not node.name.endswith(("Repository", "Gateway")):
+                    errors.append(
+                        f"[PORTS VIOLADO] {rel_path}:{node.lineno} puerto '{node.name}' debe terminar en 'Repository' o 'Gateway'."
+                    )
+
+    errors.extend(_expired_exception_errors(exceptions, used))
+    return errors
+
+
+def verify_jinja2_isolation(root_dir: Path | None = None) -> list[str]:
+    """Regla 10: Jinja2 solo en infrastructure/plantillas/, sin TemplateResponse ni HTML completo en strings."""
+    root = root_dir or find_project_root()
+    src_dir = root / "src"
+    if not src_dir.exists():
+        return []
+
+    exceptions, errors = _load_exceptions(root, "test_jinja2_isolation")
+    used: set[tuple[str, str]] = set()
+    html_pattern = re.compile(r"<!doctype|<html\b", re.IGNORECASE)
+
+    for current_root, _, files in os.walk(src_dir):
+        for file in files:
+            if not file.endswith(".py") or file == "__init__.py":
+                continue
+            full_path = Path(current_root) / file
+            rel_path = full_path.relative_to(root).as_posix()
+            if _match_exception(rel_path, exceptions, used):
+                continue
+
+            tree = parse_ast_safely(full_path)
+            if not tree:
+                continue
+
+            in_plantillas = rel_path.startswith("src/infrastructure/plantillas/")
+            for module_name, lineno, _ in extract_imports(tree):
+                if not in_plantillas and (
+                    module_name == "jinja2" or module_name.startswith("jinja2.")
+                ):
+                    errors.append(
+                        f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' fuera de src/infrastructure/plantillas/."
+                    )
+                if module_name == "fastapi.templating" or module_name.startswith(
+                    "fastapi.templating."
+                ):
+                    errors.append(
+                        f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' (prohibido por regla 10)."
+                    )
+
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Name) and node.id in (
+                    "Jinja2Templates",
+                    "TemplateResponse",
+                ):
+                    errors.append(
+                        f"[JINJA2 VIOLADO] {rel_path}:{node.lineno} usa '{node.id}' (prohibido por regla 10)."
+                    )
+                elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    if html_pattern.search(node.value):
+                        errors.append(
+                            f"[HTML LITERAL VIOLADO] {rel_path}:{node.lineno} contiene '<!DOCTYPE' o '<html' en string literal."
+                        )
+
+    errors.extend(_expired_exception_errors(exceptions, used))
+    return errors
+
+
+def verify_arbol_canonico(root_dir: Path | None = None) -> list[str]:
+    """Regla 9: Cada archivo de src/ y tests/ coincide con el árbol de 4.2 o tiene excepción."""
+    root = root_dir or find_project_root()
+    exceptions, errors = _load_exceptions(root, "test_arbol_canonico")
+    used: set[tuple[str, str]] = set()
+
+    for base_name in ("src", "tests"):
+        base_dir = root / base_name
+        if not base_dir.exists():
+            continue
+        for current_root, dirs, files in os.walk(base_dir):
+            dirs[:] = [d for d in dirs if d not in ("__pycache__", ".pytest_cache", ".ruff_cache")]
+            for file in files:
+                if file.endswith(".pyc"):
+                    continue
+                rel_path = (Path(current_root) / file).relative_to(root).as_posix()
+                if any(pat.match(rel_path) for pat in _ARBOL_PATTERNS):
+                    continue
+                if _match_exception(rel_path, exceptions, used):
+                    continue
+                errors.append(
+                    f"[ÁRBOL VIOLADO] '{rel_path}' no coincide con el árbol canónico de 4.2 ni está en tests/excepciones.py."
+                )
+
+    errors.extend(_expired_exception_errors(exceptions, used))
+    return errors
+
+
+def _collect_test_names(tests_dir: Path) -> set[str]:
+    names: set[str] = set()
+    if not tests_dir.exists():
+        return names
+    for current_root, dirs, files in os.walk(tests_dir):
+        dirs[:] = [d for d in dirs if d not in ("__pycache__", ".pytest_cache")]
+        for file in files:
+            if not (file.startswith("test_") and file.endswith(".py")):
+                continue
+            tree = parse_ast_safely(Path(current_root) / file)
+            if not tree:
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
+                    names.add(node.name)
+    return names
+
+
+def verify_excepciones_validas(root_dir: Path | None = None) -> list[str]:
+    """Regla 9: Valida que toda excepción en tests/excepciones.py tenga regla, ruta e issue válidos sin duplicados."""
+    root = root_dir or find_project_root()
+    exceptions, errors = _load_exceptions(root)
+    if not exceptions:
+        return errors
+
+    valid_tests = _collect_test_names(root / "tests")
+    seen: set[tuple[str, str]] = set()
+    issue_re = re.compile(r"^https?://\S+/issues/\d+/?$")
+
+    for exc in exceptions:
+        regla = exc["regla"]
+        ruta = exc["ruta"]
+        issue = exc["issue"]
+
+        if regla not in valid_tests:
+            errors.append(
+                f"[EXCEPCIÓN INVÁLIDA] Regla '{regla}' no corresponde a ningún test existente en tests/."
+            )
+
+        target = root / ruta.rstrip("/")
+        if ruta.endswith("/"):
+            if not target.is_dir():
+                errors.append(f"[EXCEPCIÓN INVÁLIDA] La carpeta '{ruta}' no existe.")
+        elif not target.exists():
+            errors.append(f"[EXCEPCIÓN INVÁLIDA] El archivo '{ruta}' no existe.")
+
+        if not issue_re.match(issue):
+            errors.append(
+                f"[EXCEPCIÓN INVÁLIDA] Issue '{issue}' para '{ruta}' no es una URL de issue válida."
+            )
+
+        key = (regla, ruta)
+        if key in seen:
+            errors.append(
+                f"[EXCEPCIÓN DUPLICADA] ({regla}, {ruta}) está repetida en tests/excepciones.py."
+            )
+        seen.add(key)
+
+    return errors
+
+
+def verify_sin_carpetas_vacias(root_dir: Path | None = None) -> list[str]:
+    """Regla 9: Prohíbe .gitkeep/.keep y paquetes con solo __init__.py salvo excepciones declaradas."""
+    root = root_dir or find_project_root()
+    exceptions, errors = _load_exceptions(root, "test_sin_carpetas_vacias")
+    used: set[tuple[str, str]] = set()
+
+    # 1. Detectar .gitkeep / .keep en git ls-files (si es repo git) o en src/ y tests/
+    git_files: list[str] = []
+    if (root / ".git").exists():
+        res = subprocess.run(
+            ["git", "-C", str(root), "ls-files"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            git_files = res.stdout.splitlines()
+
+    if git_files:
+        for rel_path in git_files:
+            if Path(rel_path).name in (".gitkeep", ".keep"):
+                if not _match_exception(rel_path, exceptions, used):
+                    errors.append(
+                        f"[CARPETA VACÍA] Archivo '{rel_path}' prohibido (sin .gitkeep/.keep)."
+                    )
+
+    # 2. Revisar .gitkeep/.keep y paquetes con solo __init__.py en src/ y tests/
+    for base_name in ("src", "tests"):
+        base_dir = root / base_name
+        if not base_dir.exists():
+            continue
+        for current_root, dirs, files in os.walk(base_dir):
+            dirs[:] = [d for d in dirs if d not in ("__pycache__", ".pytest_cache", ".ruff_cache")]
+            current_path = Path(current_root)
+            if not git_files:
+                for file in files:
+                    if file in (".gitkeep", ".keep"):
+                        rel_file = (current_path / file).relative_to(root).as_posix()
+                        if not _match_exception(rel_file, exceptions, used):
+                            errors.append(
+                                f"[CARPETA VACÍA] Archivo '{rel_file}' prohibido (sin .gitkeep/.keep)."
+                            )
+
+            if files == ["__init__.py"] and not dirs:
+                rel_dir = current_path.relative_to(root).as_posix() + "/"
+                if not _match_exception(rel_dir, exceptions, used):
+                    errors.append(
+                        f"[CARPETA VACÍA] Paquete '{rel_dir}' solo contiene __init__.py (borralo o agregá su primer módulo)."
+                    )
+
+    errors.extend(_expired_exception_errors(exceptions, used))
+    return errors
+
+
+def test_ports_hygiene():
+    """Higiene de puertos: solo Protocol/ABC y sufijos Repository/Gateway."""
+    errors = verify_ports_hygiene()
+    assert not errors, f"\n❌ Se detectaron {len(errors)} violaciones en ports.py:\n\n" + "\n".join(
         f"  • {err}" for err in errors
+    )
+
+
+def test_jinja2_isolation():
+    """Regla 10: Jinja2 solo en infrastructure/plantillas/ y sin HTML completo en strings."""
+    errors = verify_jinja2_isolation()
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} violaciones de aislamiento Jinja2:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
+    )
+
+
+def test_arbol_canonico():
+    """Regla 9: Todo archivo en src/ y tests/ coincide con el árbol canónico o está en excepciones."""
+    errors = verify_arbol_canonico()
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} archivos fuera del árbol canónico:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
+    )
+
+
+def test_excepciones_validas():
+    """Regla 9: Toda excepción en tests/excepciones.py es válida y sin duplicados."""
+    errors = verify_excepciones_validas()
+    assert not errors, f"\n❌ Se detectaron {len(errors)} excepciones inválidas:\n\n" + "\n".join(
+        f"  • {err}" for err in errors
+    )
+
+
+def test_sin_carpetas_vacias():
+    """Regla 9: Sin .gitkeep/.keep ni paquetes con solo __init__.py salvo excepciones."""
+    errors = verify_sin_carpetas_vacias()
+    assert not errors, (
+        f"\n❌ Se detectaron {len(errors)} carpetas vacías o .gitkeep:\n\n"
+        + "\n".join(f"  • {err}" for err in errors)
     )
 
 
@@ -772,6 +1224,11 @@ def main() -> None:
             "11. Cabecera de Path Relativo (Trazabilidad)",
             verify_relative_path_headers(),
         ),
+        ("12. Higiene de Puertos (Protocol/ABC y sufijos)", verify_ports_hygiene()),
+        ("13. Aislamiento Jinja2 y HTML literal (Regla 10)", verify_jinja2_isolation()),
+        ("14. Árbol Canónico (Regla 9)", verify_arbol_canonico()),
+        ("15. Excepciones Válidas (Regla 9)", verify_excepciones_validas()),
+        ("16. Sin Carpetas Vacías ni .gitkeep (Regla 9)", verify_sin_carpetas_vacias()),
     ]
 
     total_errors: list[str] = []
@@ -792,7 +1249,9 @@ def main() -> None:
         print("=" * 70)
         sys.exit(1)
     else:
-        print("🎉 RESULTADO FINAL: 100% de las restricciones arquitectónicas fueron superadas con éxito.")
+        print(
+            "🎉 RESULTADO FINAL: 100% de las restricciones arquitectónicas fueron superadas con éxito."
+        )
         print("=" * 70)
         sys.exit(0)
 
