@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+package-lock.json
+
+# Especificación y guía: se descargan con init.sh
+docs/
+
+# Validadores: init.sh --upgrade los sobreescribe
+scripts/test_architecture.mjs
+scripts/test_clean_design.mjs
+scripts/test_god_components.mjs

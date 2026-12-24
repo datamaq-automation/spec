@@ -311,7 +311,7 @@ function checkAbsoluteImports(files, root) {
 function checkNoHardcodedSecrets(files, root) {
   const errors = []
   const suspiciousPatterns = [
-    [/(?:api[_-]?key|secret[_-]?key|password|token)\b[^;\n=]*=\s*['"][A-Za-z0-9_\-]{8,}['"]/gi, 'Posible credencial/token quemado en código'],
+    [/(?:api[_-]?key|secret[_-]?key|password|token)\b[^;\n=]*=\s*['"][A-Za-z0-9_-]{8,}['"]/gi, 'Posible credencial/token quemado en código'],
     [/(?:postgres|mysql|mariadb|mongodb):\/\/[^:]+:[^@]+@/gi, 'Connection string con contraseña en código fuente'],
     [/['"]eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/gi, 'Token JWT quemado en código fuente'],
   ]

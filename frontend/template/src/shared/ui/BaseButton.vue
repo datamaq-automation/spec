@@ -1,23 +1,23 @@
 <!-- src/shared/ui/BaseButton.vue -->
 <script setup lang="ts">
 interface Props {
-  variant?: "primary" | "secondary" | "danger"
+  variant?: 'primary' | 'secondary' | 'danger'
   disabled?: boolean
-  type?: "button" | "submit" | "reset"
+  type?: 'button' | 'submit' | 'reset'
 }
 
 withDefaults(defineProps<Props>(), {
-  variant: "primary",
+  variant: 'primary',
   disabled: false,
-  type: "button",
+  type: 'button',
 })
 
 const emit = defineEmits<{
-  (e: "click", event: MouseEvent): void
+  (e: 'click', event: MouseEvent): void
 }>()
 
 function handleClick(event: MouseEvent): void {
-  emit("click", event)
+  emit('click', event)
 }
 </script>
 

@@ -1,9 +1,9 @@
 // src/main.ts
-import { createApp } from "vue"
-import { createPinia } from "pinia"
-import App from "./App.vue"
-import { router } from "@/app/router"
-import "@/app/styles/main.css"
+import { createApp } from 'vue'
+import { createPinia } from 'pinia'
+import App from './App.vue'
+import { router } from '@/app/router'
+import '@/app/styles/main.css'
 
 export function bootstrapApp() {
   const app = createApp(App)
@@ -16,4 +16,4 @@ export function bootstrapApp() {
 }
 
 const app = bootstrapApp()
-app.mount("#app")
+app.mount('#app')

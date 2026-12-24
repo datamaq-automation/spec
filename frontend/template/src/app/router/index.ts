@@ -1,11 +1,11 @@
 // src/app/router/index.ts
-import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router"
-import { HomeView } from "@/features/home"
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { HomeView } from '@/features/home'
 
 const routes: RouteRecordRaw[] = [
   {
-    path: "/",
-    name: "home",
+    path: '/',
+    name: 'home',
     component: HomeView,
   },
 ]

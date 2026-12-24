@@ -1,6 +1,6 @@
 // src/app/stores/session.ts
-import { defineStore } from "pinia"
-import { ref } from "vue"
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
 
 export interface UserSession {
   id: string
@@ -9,10 +9,10 @@ export interface UserSession {
   role: string
 }
 
-export const useSessionStore = defineStore("session", () => {
+export const useSessionStore = defineStore('session', () => {
   const user = ref<UserSession | null>(null)
   const isAuthenticated = ref<boolean>(false)
-  const theme = ref<"light" | "dark">("light")
+  const theme = ref<'light' | 'dark'>('light')
 
   function setUser(newUser: UserSession | null): void {
     user.value = newUser
@@ -20,7 +20,7 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   function toggleTheme(): void {
-    theme.value = theme.value === "light" ? "dark" : "light"
+    theme.value = theme.value === 'light' ? 'dark' : 'light'
   }
 
   function logout(): void {

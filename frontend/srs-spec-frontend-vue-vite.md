@@ -154,8 +154,9 @@
 │
 ├── vite.config.ts                               # Config Vite con alias @/ → src/
 ├── tsconfig.json                                # Config TypeScript estricto
-├── .eslintrc.cjs                                # Config ESLint + typescript-eslint
+├── eslint.config.js                             # Config ESLint (flat config) + typescript-eslint
 ├── .prettierrc.json                             # Config Prettier
+├── .prettierignore                              # Exclusiones de Prettier (docs/, validadores)
 ├── playwright.config.ts                         # Config Playwright (E2E)
 │
 └── tests/
@@ -177,7 +178,7 @@
 ### 4.3. Especificación de Configuración & Entorno
 
 #### A. Gestión de Entorno (`.env.local`, `.env.example`, `.gitignore`)
-* **Regla de Seguridad:** `.env.local` contiene variables de desarrollo y **NUNCA** se commitea. El archivo [`.gitignore`](file:///home/agustin/proyectos_software/spec/.gitignore) excluye `.env.local`, `node_modules`, `dist` y `coverage`.
+* **Regla de Seguridad:** `.env.local` contiene variables de desarrollo y **NUNCA** se commitea. El archivo [`.gitignore`](../.gitignore) excluye `.env.local`, `node_modules`, `dist` y `coverage`.
 * **Regla Crítica de Vite:** Solo las variables con prefijo `VITE_` se exponen al bundle del cliente. **Está prohibido** usar `VITE_*` para secretos (API keys privadas, tokens, claves de firma); estos residen exclusivamente en el backend o en variables de servidor no expuestas.
 
 #### B. `vite.config.ts` (alias `@/` → `src/`)
@@ -212,7 +213,7 @@ export default defineConfig({
 
 ---
 
-### 4.4. Las Siete Reglas Innegociables de Arquitectura Frontend
+### 4.4. Las Ocho Reglas Innegociables de Arquitectura Frontend
 
 1. **Regla de Dependencia de Capas (Validada por `test_architecture.mjs`):**
    * `shared` no importa de `core`, `features` ni `app`.
@@ -259,7 +260,7 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 11. **`check_observability`:** Prohíbe el uso de `console.log` no estructurado en código de producción (`src/`).
 12. **`check_ui_interactive_semantics`:** Exige atributos `role="button"` y `tabindex` en elementos no interactivos (`<div>`, `<span>`) con `@click`.
 13. **`check_a11y_media_accessibility`:** Exige el atributo `alt` en todas las etiquetas `<img>` para compatibilidad con lectores de pantalla.
-14. **`check_relative_path_headers`:** Exige que todo archivo `.ts`, `.js`, `.mjs`, `.vue` en `src/`, `scripts/` y `tests/` comience con un comentario indicando su ruta relativa exacta.
+14. **`check_relative_path_headers`:** Exige que todo archivo `.ts`, `.tsx`, `.vue`, `.js`, `.jsx`, `.mjs` en `src/`, `scripts/` y `tests/` comience con un comentario indicando su ruta relativa exacta.
 
 ### 5.3. Detección Determinística de Código Muerto y Sobreingeniería (`scripts/test_clean_design.mjs`)
 Analiza la estructura de la SPA para prevenir deuda técnica y abstracciones prematuras:
@@ -313,6 +314,6 @@ node scripts/test_clean_design.mjs --strict
 # 6. Suite de Pruebas (Unit + Component) con cobertura >= 85%
 npm run test:unit -- --coverage
 
-# 7. Pruebas End-to-End (Playwright)
+# 7. Pruebas End-to-End (Playwright; la primera vez: npx playwright install chromium)
 npm run test:e2e
 ```

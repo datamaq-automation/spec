@@ -21,6 +21,8 @@ pnpm-debug.log*
 .eslintcache
 .stylelintcache
 coverage/
+playwright-report/
+test-results/
 
 # Editores e IDEs
 .vscode/

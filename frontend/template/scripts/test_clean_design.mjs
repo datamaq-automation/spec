@@ -181,7 +181,7 @@ function isEmptyShellComponent(content, relPath = '') {
 
 
 /** Detecta props declaradas en componentes SFC de Vue que jamás se utilizan. */
-function findUnusedPropsInVueSFC(content, relPath) {
+function findUnusedPropsInVueSFC(content) {
   const scriptMatch = content.match(/<script[\s\S]*?>([\s\S]*?)<\/script>/);
   if (!scriptMatch) return [];
 
@@ -221,7 +221,6 @@ function scanCleanDesign(rootPath = null, minLoc = DEFAULT_MIN_LOC) {
   const root = findProjectRoot(rootPath)
   const srcDir = join(root, 'src')
   const testsDir = join(root, 'tests')
-  const scriptsDir = join(root, 'scripts')
 
   const issues = []
 
@@ -236,7 +235,6 @@ function scanCleanDesign(rootPath = null, minLoc = DEFAULT_MIN_LOC) {
 
   const allSrcFiles = walk(srcDir, SOURCE_EXTENSIONS)
   const allTestFiles = existsSync(testsDir) ? walk(testsDir, SOURCE_EXTENSIONS) : []
-  const allScriptFiles = existsSync(scriptsDir) ? walk(scriptsDir, SOURCE_EXTENSIONS) : []
 
   // 1. Grafo de Alcance (Reachability Graph)
   const entrypoints = new Set()
@@ -297,7 +295,7 @@ function scanCleanDesign(rootPath = null, minLoc = DEFAULT_MIN_LOC) {
     const content = readContent(file)
 
     if (file.endsWith('.vue')) {
-      const unusedProps = findUnusedPropsInVueSFC(content, rel)
+      const unusedProps = findUnusedPropsInVueSFC(content)
       for (const uProp of unusedProps) {
         issues.push({
           code: "UNUSED_PROP",

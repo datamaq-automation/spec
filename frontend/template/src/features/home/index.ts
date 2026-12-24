@@ -1,2 +1,2 @@
 // src/features/home/index.ts
-export { default as HomeView } from "./views/HomeView.vue"
+export { default as HomeView } from './views/HomeView.vue'

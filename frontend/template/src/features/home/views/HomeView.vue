@@ -1,7 +1,7 @@
 <!-- src/features/home/views/HomeView.vue -->
 <script setup lang="ts">
-import BaseButton from "@/shared/ui/BaseButton.vue"
-import { ref } from "vue"
+import BaseButton from '@/shared/ui/BaseButton.vue'
+import { ref } from 'vue'
 
 const isRunning = ref<boolean>(true)
 
@@ -15,12 +15,10 @@ function toggleStatus(): void {
     <h1>Plantilla Frontend SPA (Vue 3 + Vite)</h1>
     <p>
       Estado del sistema:
-      <strong>{{ isRunning ? "Operacional" : "En Mantenimiento" }}</strong>
+      <strong>{{ isRunning ? 'Operacional' : 'En Mantenimiento' }}</strong>
     </p>
     <div class="actions">
-      <BaseButton variant="primary" @click="toggleStatus">
-        Alternar Estado
-      </BaseButton>
+      <BaseButton variant="primary" @click="toggleStatus"> Alternar Estado </BaseButton>
     </div>
   </div>
 </template>
