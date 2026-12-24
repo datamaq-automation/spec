@@ -69,6 +69,38 @@ jobs:
         run: |
           node scripts/test_god_components.mjs --strict
 
+  frontend-quality:
+    name: Frontend — ${{ matrix.check.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - { name: Lint, run: npm run lint }
+          - { name: Type Check, run: npm run type-check }
+          - { name: Format, run: "npm run format:check" }
+          - { name: Clean Design, run: node scripts/test_clean_design.mjs --strict }
+          - { name: Unit & Component Tests, run: "npm run test:unit -- --coverage" }
+          - { name: Build, run: npm run build }
+          - { name: E2E, run: "npx playwright install --with-deps chromium && npm run test:e2e" }
+    defaults:
+      run:
+        working-directory: frontend/template
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Execute ${{ matrix.check.name }}
+        run: ${{ matrix.check.run }}
+
   test-scaffolding-scripts:
     name: Scaffolding Scripts Validation
     runs-on: ubuntu-latest
