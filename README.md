@@ -113,7 +113,7 @@ if (!(Test-Path docs)) { New-Item -ItemType Directory -Path docs }; if (!(Test-P
 | **[`frontend/srs-spec-frontend-vue-vite.md`](frontend/srs-spec-frontend-vue-vite.md)** | Spec | Plantilla SSOT de frontend SPA (Vue + Vite) en 5 secciones modulares. |
 | **[`frontend/template/`](frontend/template/)** | Scaffolding | Estructura canónica FSD completa con `package.json`, cliente Axios, `test_architecture.mjs`, `test_god_components.mjs` y `test_clean_design.mjs`. |
 | **[`firmware/srs-spec-firmware-arduino.md`](firmware/srs-spec-firmware-arduino.md)** | Spec | Plantilla SSOT de firmware ESP32 (C++ + Arduino) en 5 secciones modulares. |
-| **[`firmware/template/`](firmware/template/)** | Scaffolding | Proyecto PlatformIO con una librería por capa, pruebas en la PC sin placa (`test/`) y validadores en Python. |
+| **[`firmware/template/`](firmware/template/)** | Scaffolding | Proyecto PlatformIO organizado por módulos (`src/{modulo}/{capa}/` y `src/placa/`), pruebas en la PC sin placa (`test/`) y validadores en Python. |
 | **[`docs/guia-andamiaje-proyectos.md`](docs/guia-andamiaje-proyectos.md)** | Pedagogía | Guía de andamiaje cognitivo, mayéutica y metacognición para formular proyectos y especificaciones. |
 | **[`.gitignore`](.gitignore)** | Config | Exclusiones estándar para entornos virtuales, `.env`, `node_modules`, cachés y editores. |
 
@@ -186,15 +186,15 @@ node scripts/test_architecture.mjs
 
 ## 🧪 Firmware — Las 11 Baterías del Guantelete (`test_architecture.py`)
 
-El archivo [`firmware/template/scripts/test_architecture.py`](firmware/template/scripts/test_architecture.py) analiza `src/`, `lib/` y `test/` con **cero dependencias externas**. Python no incluye un AST de C++: el análisis es léxico (borra comentarios y literales, y ubica clases y funciones), y lo complementan el compilador y clang-tidy.
+El archivo [`firmware/template/scripts/test_architecture.py`](firmware/template/scripts/test_architecture.py) analiza `src/` y `test/` con **cero dependencias externas**. Python no incluye un AST de C++: el análisis es léxico (borra comentarios y literales, y ubica clases y funciones), y lo complementan el compilador y clang-tidy.
 
 1. **`test_dependencias_de_capas()`:** Sentido de las dependencias; `domain`, `application` y `adapters` no incluyen `Arduino.h` ni contenedores que usan heap.
-2. **`test_includes_absolutos()`:** Includes desde la capa (`"domain/..."`), nunca `../`.
+2. **`test_includes_absolutos()`:** Includes desde `src/` (`"salud/domain/..."`), nunca `../`.
 3. **`test_sin_memoria_dinamica()`:** Sin `new` ni `malloc` en las capas puras.
 4. **`test_sin_salida_directa()`:** Sin `printf` ni `std::cout`; se usa `Serial` o `log_x`.
 5. **`test_sin_esperas_bloqueantes()`:** Sin `delay()`.
-6. **`test_sin_reinicio_fuera_de_src()`:** `ESP.restart()` y `abort()` solo en `src/`.
-7. **`test_configuracion_centralizada()`:** `config.hpp`, `secretos.hpp` y números de pin solo en `src/`.
+6. **`test_reinicio_solo_en_la_raiz()`:** `ESP.restart()` y `abort()` solo en `src/main.cpp`.
+7. **`test_configuracion_centralizada()`:** `config.hpp`, `secretos.hpp` y números de pin solo en la raíz de `src/`.
 8. **`test_sin_secretos()`:** Sin credenciales en el código ni en git; `src/secretos.example.hpp` se versiona con valores vacíos.
 9. **`test_cabecera_de_ruta()`:** Ruta relativa en la primera línea y `#pragma once`.
 10. **`test_arbol_canonico()`:** Todo archivo tiene su lugar en el árbol de la spec.
@@ -254,7 +254,7 @@ Las tres plantillas incorporan analizadores estáticos deterministas de zero-dep
 - **Firmware (Python / análisis léxico de C++):**
   - `GHOST_INTERFACE`, `MIDDLE_MAN_METHOD` y `DEEP_INHERITANCE`, con el mismo criterio que en backend.
   - `UNREACHABLE_HEADER`: cabeceras que ningún archivo de producción incluye.
-  - `UNUSED_FUNCTION`: funciones de `lib/` que producción no usa, aunque tengan pruebas.
+  - `UNUSED_FUNCTION`: funciones que producción no usa, aunque tengan pruebas.
 
 ### Comandos de Ejecución:
 ```bash

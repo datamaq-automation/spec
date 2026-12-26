@@ -59,7 +59,7 @@
 
 ### 2.2. Organigrama Operativo / Gobernanza de Agentes IA (Opcional)
 * **`agente-core-dominio`:** Reglas de negocio en `domain` y `application`, con sus pruebas en la PC.
-* **`agente-drivers`:** Periféricos y comunicaciones en `infrastructure`.
+* **`agente-drivers`:** Periféricos y comunicaciones en `src/placa/`.
 * **`agente-qa-calidad`:** Guantelete, pruebas en la PC y compilación.
 * **Persona responsable:** Toda prueba en placa y toda publicación de una versión.
 
@@ -94,7 +94,7 @@
 ### 4.1. Stack Tecnológico Base
 * **Lenguaje:** C++17, el estándar más nuevo que admite el compilador de la plataforma fijada.
 * **Framework:** Arduino para ESP32, con PlatformIO. La versión de la plataforma se fija en `platformio.ini`.
-* **Arquitectura:** Clean Architecture; cada capa es una librería de `lib/`.
+* **Arquitectura:** Clean Architecture organizada **por módulo** (*package by feature*): primero de qué trata el código y, adentro, sus capas.
 * **Configuración:** `src/config.hpp` para parámetros y pines; NVS (`Preferences`) para credenciales y datos por equipo.
 * **Pruebas en la PC:** GoogleTest sobre las capas puras, con AddressSanitizer y UBSan (`pio test -e native`).
 * **Validadores:** Python 3.10+ sin dependencias.
@@ -106,26 +106,19 @@
 .
 ├── platformio.ini                               # Entornos: esp32 (placa), native y cobertura (PC)
 ├── run.sh                                       # test, gauntlet, audit, lint, format, build, flash, monitor
-├── src/
+├── src/                                         # Única raíz de código: los includes parten de acá
 │   ├── main.cpp                                 # setup() y loop(): crea los objetos, los conecta y reparte el tiempo
 │   ├── config.hpp                               # Parámetros y pines de la placa
 │   ├── secretos.example.hpp                     # (Cuando aplique) Modelo de secretos.hpp, con valores vacíos
-│   └── secretos.hpp                             # (Cuando aplique) Credenciales de desarrollo (NUNCA en git)
-├── lib/
-│   ├── domain/                                  # CÍRCULO 1: reglas de negocio puras
-│   │   ├── include/domain/{contexto}/           # Entidades, value objects y ports.hpp
-│   │   └── src/{contexto}/
-│   ├── application/                             # CÍRCULO 2: casos de uso
-│   │   ├── include/application/{contexto}/use_cases/{verbo}.hpp
-│   │   └── src/{contexto}/use_cases/{verbo}.cpp
-│   ├── adapters/                                # CÍRCULO 3: traducciones, sin Arduino
-│   │   ├── include/adapters/{contexto}/{controllers|presenters|gateways}/
-│   │   └── src/{contexto}/{controllers|presenters|gateways}/
-│   └── infrastructure/                          # CÍRCULO 4: Arduino, drivers, red, NVS
-│       ├── include/infrastructure/{tecnologia}/
-│       └── src/{tecnologia}/
+│   ├── secretos.hpp                             # (Cuando aplique) Credenciales de desarrollo (NUNCA en git)
+│   ├── {modulo}/                                # De qué trata: medicion, telemetria, conexion...
+│   │   ├── domain/                              # Reglas de negocio puras y ports.hpp
+│   │   ├── application/                         # Casos de uso: {verbo}.hpp y {verbo}.cpp
+│   │   └── adapters/                            # Traducciones (tramas, JSON), sin Arduino
+│   └── placa/                                   # Lo único que usa Arduino: drivers, red, NVS
+│       └── {tecnologia}/                        # (Cuando haya varios archivos por tecnología) spi, mqtt...
 ├── test/
-│   └── test_{contexto}/                         # Un programa de pruebas por contexto, en la PC
+│   └── test_{modulo}/                           # Un programa de pruebas por módulo, en la PC
 │       ├── main.cpp
 │       └── {nombre}_test.cpp
 └── scripts/
@@ -139,39 +132,47 @@
 
 El árbol indica **dónde va cada cosa**, no qué debe existir: no se crean carpetas vacías ni `.gitkeep`.
 
+#### Módulos y capas
+Las carpetas de `src/` cuentan qué hace el equipo. Un **módulo** reúne lo que cambia junto; una **capa** dice qué papel cumple cada archivo dentro de él. Se crean solo las capas que el módulo necesita.
+
+`placa/` es la capa de infraestructura, común a todos los módulos: el WiFi, el bus SPI y la NVS son uno solo por equipo.
+
+El espacio de nombres sigue a la carpeta: `src/salud/domain/` es `salud::domain`, y `src/placa/`, `placa`.
+
 #### Qué va en cada capa
 
 | Capa | Contiene | Ejemplo |
 | :--- | :--- | :--- |
 | `domain` | Reglas y conceptos del negocio. Interfaces hacia el exterior en `ports.hpp`, con sufijo `Gateway` o `Repository`. | `evaluar_estado()`, `SistemaGateway` |
 | `application` | Un caso de uso por clase, con `execute()`. Recibe los puertos por constructor. | `EvaluarSaludUseCase` |
-| `adapters` | Traducciones puras: tramas binarias, JSON, comandos. Un protocolo se decodifica acá; el bus que lo transporta está en `infrastructure`. | `formatear_json()` |
-| `infrastructure` | Implementa los puertos con Arduino y sus librerías. Sin reglas de negocio. | `ArduinoSistemaGateway` |
-| `src` | Composición, configuración y reparto del tiempo. | `setup()`, `loop()` |
+| `adapters` | Traducciones puras: tramas binarias, JSON, comandos. Un protocolo se decodifica acá; el bus que lo transporta está en `placa`. | `formatear_json()` |
+| `placa` | Implementa los puertos con Arduino y sus librerías. Sin reglas de negocio. | `ArduinoSistemaGateway` |
+| Raíz (`src/main.cpp`) | Composición, configuración y reparto del tiempo. | `setup()`, `loop()` |
 
-**Criterio práctico:** lo que se puede probar sin placa va en una capa pura. `infrastructure` queda lo más fina posible, porque es lo único que exige hardware para probarse.
+**Criterio práctico:** lo que se puede probar sin placa va en una capa pura. `placa` queda lo más fina posible, porque es lo único que exige hardware para probarse.
 
 ### 4.3. Configuración, Secretos & Logging
-* **Parámetros y pines:** constantes en `src/config.hpp`. Solo `src/` lo incluye; los demás reciben el valor por constructor o `Request`.
+* **Parámetros y pines:** constantes en `src/config.hpp`. Solo `src/main.cpp` lo incluye; los demás reciben el valor por constructor o `Request`.
 * **Credenciales en desarrollo:** `src/secretos.hpp`, excluido de git. Se versiona `src/secretos.example.hpp` con los mismos nombres y valores vacíos (`""`), para copiarlo en un clon nuevo. El código incluye solo `secretos.hpp`: si falta, la compilación falla en vez de grabar credenciales vacías.
 * **Credenciales en producción y datos por equipo** (WiFi, certificados, calibración): en NVS con `Preferences`, cargados en el aprovisionamiento (FR-05). Nunca en los mensajes de consola.
-* **Mensajes:** `Serial` o `log_e`/`log_w`/`log_i`, solo en `infrastructure` y `src`. Las capas puras devuelven un resultado y quien llama decide si lo informa.
+* **Mensajes:** `Serial` o `log_e`/`log_w`/`log_i`, solo en `placa` y en la raíz. Las capas puras devuelven un resultado y quien llama decide si lo informa.
 
 ### 4.4. Las Reglas Innegociables de Arquitectura
 
 1. **Dependencias hacia adentro:**
-   * `domain` no depende de nadie; `application`, de `domain`; `adapters`, de ambas; `infrastructure`, de las tres. `src` conecta todo.
-   * Los includes se escriben desde la capa (`"domain/salud/ports.hpp"`), nunca con `../`.
+   * `domain` no depende de nadie; `application`, de `domain`; `adapters`, de ambas; `placa`, de las tres. `src/main.cpp` conecta todo.
+   * Vale también entre módulos: `telemetria/adapters` puede usar `medicion/domain`. Dos módulos no se incluyen mutuamente.
+   * Los includes se escriben desde `src/` (`"salud/domain/ports.hpp"`), nunca con `../`.
 2. **Capas puras sin Arduino:**
-   * `domain`, `application` y `adapters` solo incluyen una lista cerrada de cabeceras estándar. Por eso se prueban en la PC, y por eso sobreviven a un cambio de framework (ver 4.5).
+   * `domain`, `application` y `adapters` solo incluyen una lista cerrada de cabeceras estándar. La compilación para la PC excluye `placa/`, así que un módulo que use Arduino no compila. Por eso se prueban sin equipo, y por eso sobreviven a un cambio de framework (ver 4.5).
 3. **Sin memoria dinámica en las capas puras:**
    * Ni `new` ni `malloc`, ni tipos que reservan heap (`String`, `std::string`, `std::vector`, `std::function`). Se usan `std::array` y `std::string_view`. En un equipo que corre meses, la fragmentación del heap termina en un reinicio.
-   * `infrastructure` puede reservar en el arranque; en régimen, evita hacerlo.
-4. **Configuración y pines en `src/`:**
+   * `placa` puede reservar en el arranque; en régimen, evita hacerlo.
+4. **Configuración y pines en la raíz:**
    * Los números de pin se definen en `config.hpp` y llegan a los drivers por constructor. Cambiar de placa no toca los drivers.
 5. **Cero secretos en el repositorio:** ver 4.3.
 6. **Los errores se informan, no reinician:**
-   * `ESP.restart()` y `abort()` solo en `src/`. El resto devuelve el error (`bool`, `std::optional` o un `enum` de resultado).
+   * `ESP.restart()` y `abort()` solo en `src/main.cpp`. El resto devuelve el error (`bool`, `std::optional` o un `enum` de resultado).
    * Toda función que puede fallar lleva `[[nodiscard]]`.
 7. **Mensajes solo por `Serial` o `log_x`:** sin `printf` ni `std::cout`.
 8. **`loop()` nunca se bloquea:**
@@ -181,12 +182,12 @@ El árbol indica **dónde va cada cosa**, no qué debe existir: no se crean carp
    * Por eso, un equipo con red la atiende en una tarea FreeRTOS propia, única dueña del cliente. `loop()` le entrega los datos por una cola de tamaño fijo y no espera si está llena.
    * `enableLoopWDT()` en `setup()`: si `loop()` se cuelga, el equipo se reinicia.
    * Una interrupción solo levanta un aviso (`volatile bool` o `std::atomic`) que atiende `loop()`: no imprime, no reserva memoria y no calcula.
-9. **Trazabilidad:** la primera línea de cada archivo C++ es su ruta relativa (`// lib/...`) y cada `.hpp` declara `#pragma once`.
+9. **Trazabilidad:** la primera línea de cada archivo C++ es su ruta relativa (`// src/...`) y cada `.hpp` declara `#pragma once`.
 10. **Árbol canónico y excepciones declaradas:**
-    * Todo archivo de `src/`, `lib/` y `test/` coincide con el árbol de 4.2.
+    * Todo archivo de `src/` y `test/` coincide con el árbol de 4.2.
     * Una excepción se declara en `scripts/excepciones.py` con regla, ruta, motivo e issue. Cuando deja de hacer falta, el guantelete exige borrarla.
 
-De la regla 8 solo se valida la ausencia de `delay()`; el resto, incluidas las esperas de red, y el `[[nodiscard]]` de la 6, **no tienen validador automático** y se comprueban en la revisión.
+De la regla 8 solo se valida la ausencia de `delay()`; el resto, incluidas las esperas de red, el `[[nodiscard]]` de la 6 y la dependencia mutua entre módulos **no tienen validador automático** y se comprueban en la revisión.
 
 ### 4.5. Camino a ESP-IDF
 
@@ -212,10 +213,13 @@ Arduino es el punto de partida: menos conceptos nuevos a la vez y más ejemplos 
 
 ### 4.6. Adoptar la plantilla en un proyecto Arduino existente
 1. Copiar los validadores con `init.sh firmware . --upgrade`.
-2. Mover a `adapters` la decodificación de tramas y el armado de JSON, con pruebas en la PC.
-3. Mover los cálculos y decisiones a `domain` y `application`.
-4. Dejar en `infrastructure` lo que usa `SPI`, `WiFi` u otra librería de Arduino.
-5. Reemplazar los simuladores con `#if USE_MOCK` por dobles de prueba en `test/`.
+2. Elegir los módulos por lo que hace el equipo, no por la tecnología.
+3. Mover a `adapters` la decodificación de tramas y el armado de JSON, con pruebas en la PC.
+4. Mover los cálculos y decisiones a `domain` y `application`.
+5. Dejar en `placa` lo que usa `SPI`, `WiFi` u otra librería de Arduino.
+6. Reemplazar los simuladores con `#if USE_MOCK` por dobles de prueba en `test/`.
+
+**Desde la versión anterior de esta plantilla** (`lib/{capa}/include/{capa}/{contexto}/`): mover cada archivo a `src/{modulo}/{capa}/`, y `infrastructure` a `src/placa/`; actualizar includes, espacios de nombres y la primera línea; en `platformio.ini`, reemplazar `lib_ignore` por `test_build_src` y `build_src_filter`.
 
 ---
 
@@ -232,13 +236,13 @@ Los validadores leen C++ de forma **léxica**, no con un compilador: no expanden
 | `test_sin_memoria_dinamica` | 3 |
 | `test_configuracion_centralizada` | 4 |
 | `test_sin_secretos` | 5 |
-| `test_sin_reinicio_fuera_de_src` | 6 |
+| `test_reinicio_solo_en_la_raiz` | 6 |
 | `test_sin_salida_directa` | 7 |
 | `test_sin_esperas_bloqueantes` | 8 |
 | `test_cabecera_de_ruta` | 9 |
 | `test_arbol_canonico`, `test_excepciones_validas` | 10 |
 
-Además, `test_god_components.py` limita el tamaño (400 líneas por archivo, 15 métodos o 250 líneas por clase, 60 líneas o complejidad 10 por función) y `test_clean_design.py` detecta interfaces sin segunda implementación, métodos pasamanos, herencia profunda, cabeceras sin uso y funciones de `lib/` que producción no usa, aunque tengan pruebas.
+Además, `test_god_components.py` limita el tamaño (400 líneas por archivo, 15 métodos o 250 líneas por clase, 60 líneas o complejidad 10 por función) y `test_clean_design.py` detecta interfaces sin segunda implementación, métodos pasamanos, herencia profunda, cabeceras sin uso y funciones que producción no usa, aunque tengan pruebas.
 
 ### 5.3. Matriz de Verificación
 | Nivel | Comando | Necesita | Criterio |
