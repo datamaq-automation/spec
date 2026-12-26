@@ -244,7 +244,6 @@ Las tres plantillas incorporan analizadores estáticos deterministas de zero-dep
 - **Backend (Python / AST):**
   - `GHOST_INTERFACE`: Protocolos o clases abstractas (`ABC`/`Protocol`) con 1 sola implementación concreta y sin mocks en tests.
   - `MIDDLE_MAN_METHOD`: Métodos pasamanos de 1 línea que solo delegan argumentos idénticos sin lógica ni política.
-  - `UNUSED_FUNCTION` (firmware): Funciones de `lib/` que producción no usa, aunque tengan pruebas.
   - `DEEP_INHERITANCE`: Clases con profundidad de herencia superior a 2 niveles (`DIT > 2`).
   - `ORPHAN_PRIVATE_SYMBOL`: Funciones, clases o métodos privados no llamados ni referenciados en su módulo.
   - `SPECULATIVE_MICRO_FILE`: Archivos micro-fragmentados (< 10 LOC) que dispersan el contexto.
@@ -255,6 +254,7 @@ Las tres plantillas incorporan analizadores estáticos deterministas de zero-dep
 - **Firmware (Python / análisis léxico de C++):**
   - `GHOST_INTERFACE`, `MIDDLE_MAN_METHOD` y `DEEP_INHERITANCE`, con el mismo criterio que en backend.
   - `UNREACHABLE_HEADER`: cabeceras que ningún archivo de producción incluye.
+  - `UNUSED_FUNCTION`: funciones de `lib/` que producción no usa, aunque tengan pruebas.
 
 ### Comandos de Ejecución:
 ```bash
