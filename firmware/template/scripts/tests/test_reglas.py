@@ -57,6 +57,13 @@ def _escribir(raiz: Path, rel: str, codigo: str) -> None:
         ("test_sin_secretos", INFRA, 'auto u = "mqtt://user:clave@broker";'),
         ("test_arbol_canonico", "lib/utils/x.cpp", ""),
         ("test_arbol_canonico", "lib/domain/.gitkeep", ""),
+        ("test_arbol_canonico", "src/config.example.hpp", ""),
+        ("test_configuracion_centralizada", INFRA, '#include "secretos.example.hpp"'),
+        (
+            "test_sin_secretos",
+            "src/secretos.example.hpp",
+            'constexpr char kWifiPassword[] = "hunter2hunter2";',
+        ),
     ],
 )
 def test_regla_rechaza(proyecto: Path, regla: str, rel: str, codigo: str) -> None:
@@ -84,6 +91,12 @@ def test_regla_rechaza(proyecto: Path, regla: str, rel: str, codigo: str) -> Non
             "src/secretos.hpp",
             'constexpr char kWifiPassword[] = "hunter2hunter2";',
         ),
+        (
+            "test_sin_secretos",
+            "src/secretos.example.hpp",
+            'constexpr char kWifiPassword[] = "";',
+        ),
+        ("test_arbol_canonico", "src/secretos.example.hpp", ""),
         ("test_sin_reinicio_fuera_de_src", "src/red.cpp", "void f() { ESP.restart(); }"),
         ("test_sin_secretos", INFRA, 'constexpr char kNvsKeyPassword[] = "pass";'),
     ],
@@ -158,6 +171,45 @@ def test_diseno_limpio_detecta(proyecto: Path, codigo: str, esperado: str) -> No
 def test_cabecera_sin_uso(proyecto: Path) -> None:
     _escribir(proyecto, "lib/domain/include/domain/salud/x.hpp", "#pragma once")
     assert [e.split("]")[0] for e in analizar_proyecto(proyecto)] == ["[UNREACHABLE_HEADER"]
+
+
+def test_ejemplo_de_secretos_no_necesita_uso(proyecto: Path) -> None:
+    _escribir(proyecto, "src/secretos.example.hpp", "#pragma once")
+    assert analizar_proyecto(proyecto) == []
+
+
+@pytest.mark.parametrize(
+    "codigo",
+    [
+        "bool es_valida(float x) { return x > 0; }",
+        "int es_valida(int n) { return n ? es_valida(n - 1) : 0; }",
+        "bool Medidor::es_valida() const { return true; }",
+        "bool es_valida(int);\nbool es_valida(int x) { return x; }  // es_valida(1)",
+    ],
+)
+def test_funcion_sin_uso(proyecto: Path, codigo: str) -> None:
+    _escribir(proyecto, DOMINIO, codigo)
+    assert ["no la usa nadie" in e for e in analizar_proyecto(proyecto)] == [True]
+    _escribir(proyecto, "test/test_salud/x_test.cpp", "void t() { es_valida(1); }")
+    errores = analizar_proyecto(proyecto)
+    assert len(errores) == 1 and "[UNUSED_FUNCTION]" in errores[0]
+    assert "solo la usan las pruebas" in errores[0]
+
+
+@pytest.mark.parametrize(
+    "codigo",
+    [
+        "int f() { return 1; }\nstatic const int kX = f();",
+        "int f() { return 1; }\nA::A() : x_(n::f()) {}\nclass A { A(); };",
+        "void IRAM_ATTR f() {}\nstatic Tarea t{&f};",
+        "int f() { return 1; }\n#define VALOR f()",
+        "class P : public Print { size_t write(uint8_t c) override { return c; } };",
+        "class C { C(); ~C(); bool operator==(const C& o) const { return true; } };\nC::C() {}\nC::~C() {}",
+    ],
+)
+def test_funcion_en_uso(proyecto: Path, codigo: str) -> None:
+    _escribir(proyecto, INFRA, codigo)
+    assert analizar_proyecto(proyecto) == []
 
 
 def test_componentes_dios(proyecto: Path) -> None:

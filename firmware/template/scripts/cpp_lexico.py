@@ -44,6 +44,7 @@ class Funcion:
     lineas: int
     parametros: str
     cuerpo: str
+    inicio_cuerpo: int  # Posición del cuerpo en el archivo
 
 
 @dataclass
@@ -212,6 +213,7 @@ def analizar(codigo: str) -> tuple[list[Clase], list[Funcion]]:
                             lineas=linea_de(texto, fin) - linea_de(texto, comienzo) + 1,
                             parametros=_parametros(encabezado, nombre_m.end() - 1),
                             cuerpo=texto[i + 1 : fin],
+                            inicio_cuerpo=i + 1,
                         )
                     )
                     if pila and pila[-1][0]:

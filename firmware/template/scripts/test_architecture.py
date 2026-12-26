@@ -154,7 +154,7 @@ def verify_configuracion_centralizada(raiz: Path) -> list[Hallazgo]:
         (rel, f"{linea}: '{cabecera}' se incluye solo en src/; inyecte el valor")
         for rel, codigo in _fuentes(raiz, "lib")
         for cabecera, _, linea in includes(codigo)
-        if Path(cabecera).name in ("config.hpp", "secretos.hpp")
+        if Path(cabecera).name in ("config.hpp", "secretos.hpp", "secretos.example.hpp")
         and capa_de(rel) == "infrastructure"
     ]
     return incluidos + _verificar_patron(
@@ -179,7 +179,10 @@ _SECRETOS = (
 
 
 def verify_sin_secretos(raiz: Path) -> list[Hallazgo]:
-    """Sin credenciales en el código; src/secretos.hpp existe solo en la máquina local."""
+    """Sin credenciales en el código; src/secretos.hpp existe solo en la máquina local.
+
+    src/secretos.example.hpp sí se versiona, por eso también se revisa: sus valores van vacíos.
+    """
     errores = [
         (rel, f"{linea}: posible credencial en el código; va en NVS o src/secretos.hpp")
         for rel, codigo in _fuentes(raiz)
@@ -219,6 +222,7 @@ _ARBOL = tuple(
     re.compile(p)
     for p in (
         rf"^src/{_RESTO}\.(?:cpp|hpp)$",
+        r"^src/secretos\.example\.hpp$",
         rf"^lib/(?:{'|'.join(CAPAS)})/library\.json$",
         rf"^lib/(?P<c>domain|infrastructure)/include/(?P=c)/{_CTX}/{_RESTO}\.hpp$",
         rf"^lib/application/include/application/{_CTX}/use_cases/{_RESTO}\.hpp$",

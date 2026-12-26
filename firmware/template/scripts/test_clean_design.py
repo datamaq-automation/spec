@@ -5,6 +5,8 @@ Antipatrones:
   - DEEP_INHERITANCE: más de 2 niveles de herencia.
   - MIDDLE_MAN_METHOD: método que solo reenvía los mismos argumentos a otro del mismo nombre.
   - UNREACHABLE_HEADER: .hpp de producción que ningún archivo de producción incluye.
+  - UNUSED_FUNCTION: función de lib/ que producción no usa, aunque tenga pruebas. Compara nombres:
+    si otra función usada se llama igual, no avisa.
 
 Uso:
   - Con Pytest:  pytest scripts/test_clean_design.py -v
@@ -17,12 +19,19 @@ import argparse
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
-from cpp_lexico import analizar, archivos_cpp, find_project_root, includes
+from cpp_lexico import analizar, archivos_cpp, find_project_root, includes, limpiar
 
 MAX_HERENCIA = 2
 _REENVIO = re.compile(r"^\s*(?:return\s+)?\w+(?:\.|->)(\w+)\(([^()]*)\)\s*;\s*$")
+_DIRECTIVA = re.compile(r"^[ \t]*#(?:\\\n|[^\n])*", re.MULTILINE)
+# Fuera de un cuerpo, un nombre es un uso (y no una declaración) si sigue a uno de estos signos
+_USO_EXTERNO = re.compile(r"[=(,{<]\s*&?\s*(?:\w*\s*::\s*)*(\w+)")
+_VIRTUAL = re.compile(r"\bvirtual\b[^;{}()]*?(\w+)\s*\(")
+_OVERRIDE = re.compile(r"(\w+)\s*\([^;{}]*\)[^;{}()]*\boverride\b")
+_IMPLICITAS = {"begin", "end"}  # Las llama el for por rango
 
 
 def _nombres_parametros(parametros: str) -> list[str]:
@@ -88,6 +97,8 @@ def _cabeceras_sin_uso(raiz: Path) -> list[str]:
     }
     for archivo in produccion:
         rel = archivo.relative_to(raiz).as_posix()
+        if rel == "src/secretos.example.hpp":  # Se copia como secretos.hpp, no se incluye
+            continue
         if archivo.suffix in (".hpp", ".h") and not any(
             rel.endswith("/" + inc) for inc in incluidas
         ):
@@ -95,9 +106,51 @@ def _cabeceras_sin_uso(raiz: Path) -> list[str]:
     return errores
 
 
+def _funciones_sin_uso(raiz: Path) -> list[str]:
+    usos: Counter[str] = Counter()
+    clases_propias: set[str] = set()
+    virtuales: set[str] = set()
+    redefinidas: set[str] = set()
+    definidas: list[tuple[str, str, Counter[str]]] = []
+    for archivo in archivos_cpp(raiz, "lib", "src"):
+        rel = archivo.relative_to(raiz).as_posix()
+        codigo = archivo.read_text(encoding="utf-8")
+        clases, funciones = analizar(codigo)
+        clases_propias |= {c.nombre for c in clases}
+        externo = limpiar(codigo)
+        virtuales |= set(_VIRTUAL.findall(externo))
+        redefinidas |= set(_OVERRIDE.findall(externo))
+        for f in funciones:
+            en_cuerpo = Counter(re.findall(r"\w+", f.cuerpo))
+            usos += en_cuerpo
+            fin = f.inicio_cuerpo + len(f.cuerpo)
+            externo = externo[: f.inicio_cuerpo] + " " * len(f.cuerpo) + externo[fin:]
+            if rel.startswith("lib/"):
+                definidas.append((f.nombre.split("::")[-1], f"{rel}:{f.linea}", en_cuerpo))
+        for directiva in _DIRECTIVA.findall(externo):
+            usos.update(re.findall(r"\w+", directiva))
+        usos.update(_USO_EXTERNO.findall(_DIRECTIVA.sub("", externo)))
+
+    # Un override de una clase ajena al proyecto lo llama su librería
+    omitidas = clases_propias | _IMPLICITAS | (redefinidas - virtuales)
+    en_pruebas = {
+        palabra
+        for a in archivos_cpp(raiz, "test")
+        for palabra in re.findall(r"\w+", limpiar(a.read_text(encoding="utf-8")))
+    }
+    return [
+        f"[UNUSED_FUNCTION] {lugar} '{nombre}' "
+        + ("solo la usan las pruebas" if nombre in en_pruebas else "no la usa nadie")
+        for nombre, lugar, en_cuerpo in definidas
+        if nombre not in omitidas
+        and not nombre.startswith(("~", "operator"))
+        and usos[nombre] <= en_cuerpo[nombre]  # Llamarse a sí misma no cuenta
+    ]
+
+
 def analizar_proyecto(raiz: Path | None = None) -> list[str]:
     raiz = raiz or find_project_root()
-    return _clases_y_metodos(raiz) + _cabeceras_sin_uso(raiz)
+    return _clases_y_metodos(raiz) + _cabeceras_sin_uso(raiz) + _funciones_sin_uso(raiz)
 
 
 def test_diseno_limpio() -> None:
