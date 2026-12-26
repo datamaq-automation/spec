@@ -1,0 +1,24 @@
+# PlatformIO
+.pio/
+
+# Secretos y claves de firma
+src/secretos.hpp
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Volcados de flash y NVS
+dumps/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Editores
+.vscode/
+.idea/
+.cache/
+*.swp
