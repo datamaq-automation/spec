@@ -6,9 +6,9 @@ set -euo pipefail
 # Repositorio: datamaq-automation/spec
 #
 # Uso:
-#   curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- [backend|frontend] [DIRECTORIO_DESTINO] [--upgrade|--force]
+#   curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- [backend|frontend|firmware] [DIRECTORIO_DESTINO] [--upgrade|--force]
 #   O localmente:
-#   ./scripts/init.sh [backend|frontend] [DIRECTORIO_DESTINO] [--upgrade|--force]
+#   ./scripts/init.sh [backend|frontend|firmware] [DIRECTORIO_DESTINO] [--upgrade|--force]
 # ==============================================================================
 
 REPO="datamaq-automation/spec"
@@ -22,7 +22,7 @@ MODE="init"
 
 print_usage() {
     echo ""
-    echo "Uso: $0 [backend|frontend] [DIRECTORIO_DESTINO] [--upgrade|--force]"
+    echo "Uso: $0 [backend|frontend|firmware] [DIRECTORIO_DESTINO] [--upgrade|--force]"
     echo ""
     echo "Modos:"
     echo "  (por defecto) : Inicialización segura. Se detiene si detecta un proyecto existente."
@@ -34,13 +34,14 @@ print_usage() {
     echo "  $0 backend mi-backend-app"
     echo "  $0 frontend . --upgrade"
     echo "  $0 backend . --force"
+    echo "  $0 firmware mi-firmware"
     echo ""
 }
 
 # Parseo de argumentos
 for arg in "$@"; do
     case "$arg" in
-        backend|frontend)
+        backend|frontend|firmware)
             TYPE="$arg"
             ;;
         --upgrade)
@@ -62,7 +63,7 @@ for arg in "$@"; do
 done
 
 if [[ -z "$TYPE" ]]; then
-    echo "❌ [ERROR] Debe especificar el tipo de proyecto: 'backend' o 'frontend'."
+    echo "❌ [ERROR] Debe especificar el tipo de proyecto: 'backend', 'frontend' o 'firmware'."
     print_usage
     exit 1
 fi
@@ -74,6 +75,8 @@ fi
 SPEC_FILE_NAME="srs-spec-${TYPE}-fastapi.md"
 if [[ "$TYPE" == "frontend" ]]; then
     SPEC_FILE_NAME="srs-spec-frontend-vue-vite.md"
+elif [[ "$TYPE" == "firmware" ]]; then
+    SPEC_FILE_NAME="srs-spec-firmware-arduino.md"
 fi
 SPEC_PATH="${TARGET_DIR}/docs/${SPEC_FILE_NAME}"
 
@@ -86,7 +89,7 @@ mkdir -p "$TARGET_DIR"
 
 # Detección de proyecto preexistente
 PROJECT_EXISTS=false
-if [[ -f "$SPEC_PATH" || -d "${TARGET_DIR}/src" || -f "${TARGET_DIR}/package.json" || -f "${TARGET_DIR}/requirements.txt" ]]; then
+if [[ -f "$SPEC_PATH" || -d "${TARGET_DIR}/src" || -f "${TARGET_DIR}/package.json" || -f "${TARGET_DIR}/requirements.txt" || -f "${TARGET_DIR}/platformio.ini" ]]; then
     PROJECT_EXISTS=true
 fi
 
@@ -112,6 +115,12 @@ if [[ "$MODE" == "upgrade" ]]; then
         curl -fsSL "${RAW_BASE_URL}/backend/template/tests/test_god_components.py" -o "${TARGET_DIR}/tests/test_god_components.py"
         curl -fsSL "${RAW_BASE_URL}/backend/template/tests/test_clean_design.py" -o "${TARGET_DIR}/tests/test_clean_design.py"
         curl -fsSL "${RAW_BASE_URL}/backend/template/.pre-commit-config.yaml" -o "${TARGET_DIR}/.pre-commit-config.yaml"
+    elif [[ "$TYPE" == "firmware" ]]; then
+        mkdir -p "${TARGET_DIR}/scripts"
+        for validador in cpp_lexico test_architecture test_god_components test_clean_design; do
+            curl -fsSL "${RAW_BASE_URL}/firmware/template/scripts/${validador}.py" -o "${TARGET_DIR}/scripts/${validador}.py"
+        done
+        curl -fsSL "${RAW_BASE_URL}/firmware/template/.pre-commit-config.yaml" -o "${TARGET_DIR}/.pre-commit-config.yaml"
     else
         mkdir -p "${TARGET_DIR}/scripts"
         curl -fsSL "${RAW_BASE_URL}/frontend/template/scripts/test_architecture.mjs" -o "${TARGET_DIR}/scripts/test_architecture.mjs"
@@ -136,6 +145,8 @@ else
     mkdir -p "${TARGET_DIR}/docs"
     if [[ "$TYPE" == "backend" ]]; then
         curl -fsSL "${RAW_BASE_URL}/backend/srs-spec-backend-fastapi.md" -o "$SPEC_PATH"
+    elif [[ "$TYPE" == "firmware" ]]; then
+        curl -fsSL "${RAW_BASE_URL}/firmware/srs-spec-firmware-arduino.md" -o "$SPEC_PATH"
     else
         curl -fsSL "${RAW_BASE_URL}/frontend/srs-spec-frontend-vue-vite.md" -o "$SPEC_PATH"
     fi
@@ -151,6 +162,14 @@ echo "🛡️  Ejecutando Guantelete de Restricciones sobre el proyecto..."
             python3 tests/test_architecture.py
             python3 tests/test_god_components.py
             python3 tests/test_clean_design.py
+        else
+            echo "⚠️  [AVISO] python3 no disponible para validar localmente en este momento."
+        fi
+    elif [[ "$TYPE" == "firmware" ]]; then
+        if command -v python3 >/dev/null 2>&1; then
+            python3 scripts/test_architecture.py
+            python3 scripts/test_god_components.py
+            python3 scripts/test_clean_design.py
         else
             echo "⚠️  [AVISO] python3 no disponible para validar localmente en este momento."
         fi
@@ -179,6 +198,11 @@ if [[ "$TYPE" == "backend" ]]; then
     echo "  2. cp .env.example .env (si es un proyecto nuevo)"
     echo "  3. ./run.sh dev        # Levanta el servidor FastAPI en http://localhost:8000"
     echo "  4. ./run.sh test       # Ejecuta pytest y el Guantelete de Restricciones"
+elif [[ "$TYPE" == "firmware" ]]; then
+    echo "Próximos pasos:"
+    echo "  1. cd $TARGET_DIR"
+    echo "  2. ./run.sh test       # Pruebas en la PC, sin placa"
+    echo "  3. ./run.sh build      # Compila para la placa (ambos requieren PlatformIO)"
 else
     echo "Próximos pasos:"
     echo "  1. cd $TARGET_DIR"

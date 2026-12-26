@@ -12,7 +12,7 @@
 [CmdletBinding()]
 param (
     [Parameter(Position = 0, Mandatory = $false)]
-    [ValidateSet('backend', 'frontend')]
+    [ValidateSet('backend', 'frontend', 'firmware')]
     [string]$Type,
 
     [Parameter(Position = 1, Mandatory = $false)]
@@ -29,7 +29,7 @@ $RawBaseUrl = "https://raw.githubusercontent.com/$Repo/$Branch"
 
 function Show-Usage {
     Write-Host ''
-    Write-Host 'Uso: .\scripts\init.ps1 -Type [backend|frontend] [-TargetDir DIRECTORIO_DESTINO] [-Upgrade] [-Force]' -ForegroundColor Yellow
+    Write-Host 'Uso: .\scripts\init.ps1 -Type [backend|frontend|firmware] [-TargetDir DIRECTORIO_DESTINO] [-Upgrade] [-Force]' -ForegroundColor Yellow
     Write-Host ''
     Write-Host 'Modos:'
     Write-Host '  (por defecto) : Inicialización segura. Se detiene si detecta un proyecto existente.'
@@ -45,7 +45,7 @@ function Show-Usage {
 }
 
 if (-not $Type) {
-    Write-Error 'Debe especificar el parámetro -Type como ''backend'' o ''frontend''.'
+    Write-Error 'Debe especificar el parámetro -Type como ''backend'', ''frontend'' o ''firmware''.'
     Show-Usage
     exit 1
 }
@@ -62,7 +62,7 @@ if (-not (Test-Path -Path $TargetDir)) {
     New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
 }
 
-$SpecFileName = if ($Type -eq 'backend') { 'srs-spec-backend-fastapi.md' } else { 'srs-spec-frontend-vue-vite.md' }
+$SpecFileName = if ($Type -eq 'backend') { 'srs-spec-backend-fastapi.md' } elseif ($Type -eq 'firmware') { 'srs-spec-firmware-arduino.md' } else { 'srs-spec-frontend-vue-vite.md' }
 $DocsDir = Join-Path $TargetDir 'docs'
 $SpecPath = Join-Path $DocsDir $SpecFileName
 
@@ -70,8 +70,9 @@ $SpecPath = Join-Path $DocsDir $SpecFileName
 $SrcDir = Join-Path $TargetDir 'src'
 $PackageJson = Join-Path $TargetDir 'package.json'
 $RequirementsTxt = Join-Path $TargetDir 'requirements.txt'
+$PlatformioIni = Join-Path $TargetDir 'platformio.ini'
 
-$ProjectExists = (Test-Path $SpecPath) -or (Test-Path $SrcDir) -or (Test-Path $PackageJson) -or (Test-Path $RequirementsTxt)
+$ProjectExists = (Test-Path $SpecPath) -or (Test-Path $SrcDir) -or (Test-Path $PackageJson) -or (Test-Path $RequirementsTxt) -or (Test-Path $PlatformioIni)
 
 if ($ProjectExists -and (-not $Upgrade) -and (-not $Force)) {
     Write-Warning "Se detectó un proyecto preexistente en '$TargetDir'."
@@ -97,6 +98,13 @@ if ($Upgrade) {
         Invoke-WebRequest -Uri "$RawBaseUrl/backend/template/tests/test_god_components.py" -OutFile (Join-Path $TestsDir 'test_god_components.py') -UseBasicParsing
         Invoke-WebRequest -Uri "$RawBaseUrl/backend/template/tests/test_clean_design.py" -OutFile (Join-Path $TestsDir 'test_clean_design.py') -UseBasicParsing
         Invoke-WebRequest -Uri "$RawBaseUrl/backend/template/.pre-commit-config.yaml" -OutFile (Join-Path $TargetDir '.pre-commit-config.yaml') -UseBasicParsing
+    } elseif ($Type -eq 'firmware') {
+        $ScriptsDir = Join-Path $TargetDir 'scripts'
+        if (-not (Test-Path $ScriptsDir)) { New-Item -ItemType Directory -Path $ScriptsDir -Force | Out-Null }
+        foreach ($Validador in 'cpp_lexico', 'test_architecture', 'test_god_components', 'test_clean_design') {
+            Invoke-WebRequest -Uri "$RawBaseUrl/firmware/template/scripts/$Validador.py" -OutFile (Join-Path $ScriptsDir "$Validador.py") -UseBasicParsing
+        }
+        Invoke-WebRequest -Uri "$RawBaseUrl/firmware/template/.pre-commit-config.yaml" -OutFile (Join-Path $TargetDir '.pre-commit-config.yaml') -UseBasicParsing
     } else {
         $ScriptsDir = Join-Path $TargetDir 'scripts'
         if (-not (Test-Path $ScriptsDir)) { New-Item -ItemType Directory -Path $ScriptsDir -Force | Out-Null }
@@ -142,6 +150,8 @@ if ($Upgrade) {
 
         if ($Type -eq 'backend') {
             $SrsUrl = "$RawBaseUrl/backend/srs-spec-backend-fastapi.md"
+        } elseif ($Type -eq 'firmware') {
+            $SrsUrl = "$RawBaseUrl/firmware/srs-spec-firmware-arduino.md"
         } else {
             $SrsUrl = "$RawBaseUrl/frontend/srs-spec-frontend-vue-vite.md"
         }
@@ -157,15 +167,16 @@ if ($Upgrade) {
 Write-Host '🛡️  Ejecutando Guantelete de Restricciones sobre el proyecto...' -ForegroundColor Green
 Push-Location $TargetDir
 try {
-    if ($Type -eq 'backend') {
+    if ($Type -eq 'backend' -or $Type -eq 'firmware') {
+        $ValidatorsDir = if ($Type -eq 'firmware') { 'scripts' } else { 'tests' }
         if (Get-Command python -ErrorAction SilentlyContinue) {
-            python tests/test_architecture.py
-            python tests/test_god_components.py
-            python tests/test_clean_design.py
+            python "$ValidatorsDir/test_architecture.py"
+            python "$ValidatorsDir/test_god_components.py"
+            python "$ValidatorsDir/test_clean_design.py"
         } elseif (Get-Command py -ErrorAction SilentlyContinue) {
-            py tests/test_architecture.py
-            py tests/test_god_components.py
-            py tests/test_clean_design.py
+            py "$ValidatorsDir/test_architecture.py"
+            py "$ValidatorsDir/test_god_components.py"
+            py "$ValidatorsDir/test_clean_design.py"
         } else {
             Write-Warning 'Python no está en el PATH para validar localmente en este momento.'
         }
@@ -195,6 +206,11 @@ if ($Type -eq 'backend') {
     Write-Host "  1. cd $TargetDir"
     Write-Host '  2. Copy-Item .env.example .env (si es un proyecto nuevo)'
     Write-Host '  3. pytest tests/test_architecture.py -v'
+} elseif ($Type -eq 'firmware') {
+    Write-Host 'Próximos pasos:'
+    Write-Host "  1. cd $TargetDir"
+    Write-Host '  2. pio test -e native  # Pruebas en la PC, sin placa (requiere PlatformIO y g++)'
+    Write-Host '  3. pio run             # Compila para la placa'
 } else {
     Write-Host 'Próximos pasos:'
     Write-Host "  1. cd $TargetDir"
