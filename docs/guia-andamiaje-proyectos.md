@@ -9,7 +9,7 @@
 
 En la era del desarrollo asistido por Inteligencia Artificial y agentes autónomos, la habilidad más valiosa de un ingeniero de software o líder de producto ya **no es memorizar sintaxis**, sino la **capacidad de formular problemas con rigor, anticipar fallas sistémicas y definir restricciones innegociables**.
 
-Cuando nos enfrentamos a una plantilla técnica vacía (como las especificaciones SSOT de backend o frontend), solemos experimentar dos fenómenos cognitivos estudiados por las ciencias de la educación:
+Cuando nos enfrentamos a una plantilla técnica vacía (como las especificaciones SSOT de backend, frontend o firmware), solemos experimentar dos fenómenos cognitivos estudiados por las ciencias de la educación:
 
 1. **La Ilusión de Competencia por Relleno Formal:** Creemos que hemos diseñado un sistema robusto simplemente porque reemplazamos todos los `{placeholders}` con texto verosímil, aunque carezca de viabilidad operativa o métricas verificables.
 2. **El Sesgo de Solución Prematura (*Einstellung Effect*):** La mente humana tiende a saltar de inmediato a *"cómo lo voy a programar"* (tecnologías, frameworks, librerías) antes de comprender el problema raíz, el mapa de incentivos y los casos de borde.

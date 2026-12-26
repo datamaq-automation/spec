@@ -2,7 +2,7 @@
 
 Este repositorio provee las herramientas y plantillas estándar para diseñar, gobernar y validar proyectos de software bajo los paradigmas **Spec-Driven Development (SDD)**, **Clean Architecture / Feature-Sliced Design**, **Domain-Driven Design (DDD)** y la filosofía de **restricciones extremas (*Constraint Gauntlet*)** de Robert C. Martin ("Uncle Bob").
 
-Incluye plantillas SSOT (*Single Source of Truth*) para **backend** y **frontend**, cada una con su validador de arquitectura estático de cero dependencias.
+Incluye plantillas SSOT (*Single Source of Truth*) para **backend**, **frontend** y **firmware**, cada una con su validador de arquitectura estático de cero dependencias.
 
 ---
 
@@ -20,6 +20,9 @@ curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/script
 # Para Frontend (Vue 3 + Vite + FSD)
 curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- frontend mi-frontend-app
 
+# Para Firmware (ESP32 + Arduino + Clean Architecture)
+curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- firmware mi-firmware
+
 # Para inicializar en el directorio actual:
 # curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- backend .
 ```
@@ -31,6 +34,9 @@ curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/script
 
 # Para Frontend (Vue 3 + Vite + FSD)
 & ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.ps1).Content)) -Type frontend -TargetDir mi-frontend-app
+
+# Para Firmware (ESP32 + Arduino + Clean Architecture)
+& ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.ps1).Content)) -Type firmware -TargetDir mi-firmware
 
 # Para inicializar en el directorio actual:
 # & ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.ps1).Content)) -Type backend -TargetDir .
@@ -106,6 +112,8 @@ if (!(Test-Path docs)) { New-Item -ItemType Directory -Path docs }; if (!(Test-P
 | **[`backend/template/`](backend/template/)** | Scaffolding | Estructura canónica completa de carpetas, `__init__.py` vacíos, `config.py`, `logger.py`, `main.py`, `test_architecture.py`, `test_god_components.py` y `test_clean_design.py`. |
 | **[`frontend/srs-spec-frontend-vue-vite.md`](frontend/srs-spec-frontend-vue-vite.md)** | Spec | Plantilla SSOT de frontend SPA (Vue + Vite) en 5 secciones modulares. |
 | **[`frontend/template/`](frontend/template/)** | Scaffolding | Estructura canónica FSD completa con `package.json`, cliente Axios, `test_architecture.mjs`, `test_god_components.mjs` y `test_clean_design.mjs`. |
+| **[`firmware/srs-spec-firmware-arduino.md`](firmware/srs-spec-firmware-arduino.md)** | Spec | Plantilla SSOT de firmware ESP32 (C++ + Arduino) en 5 secciones modulares. |
+| **[`firmware/template/`](firmware/template/)** | Scaffolding | Proyecto PlatformIO con una librería por capa, pruebas en la PC sin placa (`test/`) y validadores en Python. |
 | **[`docs/guia-andamiaje-proyectos.md`](docs/guia-andamiaje-proyectos.md)** | Pedagogía | Guía de andamiaje cognitivo, mayéutica y metacognición para formular proyectos y especificaciones. |
 | **[`.gitignore`](.gitignore)** | Config | Exclusiones estándar para entornos virtuales, `.env`, `node_modules`, cachés y editores. |
 
@@ -176,9 +184,34 @@ node scripts/test_architecture.mjs
 
 ---
 
+## 🧪 Firmware — Las 11 Baterías del Guantelete (`test_architecture.py`)
+
+El archivo [`firmware/template/scripts/test_architecture.py`](firmware/template/scripts/test_architecture.py) analiza `src/`, `lib/` y `test/` con **cero dependencias externas**. Python no incluye un AST de C++: el análisis es léxico (borra comentarios y literales, y ubica clases y funciones), y lo complementan el compilador y clang-tidy.
+
+1. **`test_dependencias_de_capas()`:** Sentido de las dependencias; `domain`, `application` y `adapters` no incluyen `Arduino.h` ni contenedores que usan heap.
+2. **`test_includes_absolutos()`:** Includes desde la capa (`"domain/..."`), nunca `../`.
+3. **`test_sin_memoria_dinamica()`:** Sin `new` ni `malloc` en las capas puras.
+4. **`test_sin_salida_directa()`:** Sin `printf` ni `std::cout`; se usa `Serial` o `log_x`.
+5. **`test_sin_esperas_bloqueantes()`:** Sin `delay()`.
+6. **`test_sin_reinicio_fuera_de_src()`:** `ESP.restart()` y `abort()` solo en `src/`.
+7. **`test_configuracion_centralizada()`:** `config.hpp`, `secretos.hpp` y números de pin solo en `src/`.
+8. **`test_sin_secretos()`:** Sin credenciales en el código ni en git.
+9. **`test_cabecera_de_ruta()`:** Ruta relativa en la primera línea y `#pragma once`.
+10. **`test_arbol_canonico()`:** Todo archivo tiene su lugar en el árbol de la spec.
+11. **`test_excepciones_validas()`:** Las excepciones declaradas apuntan a una regla y a un issue.
+
+### Modo de Ejecución:
+
+```bash
+./run.sh gauntlet   # Reglas de arquitectura
+./run.sh test       # Pruebas de C++ en la PC, sin placa
+```
+
+---
+
 ## 🔍 Detección Determinística de Componentes Dios (`test_god_components`)
 
-Ambas plantillas incluyen detectores determinísticos para auditar el crecimiento desmedido de componentes de código fuente (God Files, God Classes y God Functions), arrojando rankings y alertas cuantitativas sobre archivos que requieran evaluación para refactorización.
+Las tres plantillas incluyen detectores determinísticos para auditar el crecimiento desmedido de componentes de código fuente (God Files, God Classes y God Functions), arrojando rankings y alertas cuantitativas sobre archivos que requieran evaluación para refactorización.
 
 ### Métricas y Umbrales Determinísticos:
 - **God Files:** Archivos que superen 400 líneas de código efectivas (sin comentarios/vacíos).
@@ -186,7 +219,7 @@ Ambas plantillas incluyen detectores determinísticos para auditar el crecimient
 - **God Functions:** Funciones o métodos con más de 60 líneas o complejidad ciclomática elevada (> 10).
 
 ### Formato Dual (Humano & LLM-Ready):
-Ambos detectores cuentan con la bandera `--json` pensada para inyectar diagnósticos cuantitativos directamente en el contexto de agentes de IA o LLMs:
+Los detectores cuentan con la bandera `--json` pensada para inyectar diagnósticos cuantitativos directamente en el contexto de agentes de IA o LLMs:
 
 ```bash
 # Backend (Python / Pytest)
@@ -199,11 +232,13 @@ node scripts/test_god_components.mjs          # Reporte en consola
 node scripts/test_god_components.mjs --json   # Salida JSON estructurada para LLMs
 ```
 
+En firmware son los mismos comandos, con los validadores en `scripts/` en lugar de `tests/`.
+
 ---
 
 ## 🧹 Detección Determinística de Código Muerto y Sobreingeniería (`test_clean_design`)
 
-Ambas plantillas incorporan analizadores estáticos deterministas de zero-dependencies orientados a combatir la **abstracción prematura**, las **interfaces fantasma** y el **código residual** que suelen acumular los agentes de IA (violaciones de YAGNI y KISS):
+Las tres plantillas incorporan analizadores estáticos deterministas de zero-dependencies orientados a combatir la **abstracción prematura**, las **interfaces fantasma** y el **código residual** que suelen acumular los agentes de IA (violaciones de YAGNI y KISS):
 
 ### Antipatrones Auditados:
 - **Backend (Python / AST):**
@@ -216,6 +251,9 @@ Ambas plantillas incorporan analizadores estáticos deterministas de zero-depend
   - `UNREACHABLE_FILE`: Archivos huérfanos desconectados del grafo de importación (`main.ts`, router, `App.vue`, tests).
   - `EMPTY_SHELL_COMPONENT`: Componentes SFC de Vue que solo encapsulan un componente hijo sin lógica, props ni slots.
   - `SPECULATIVE_MICRO_FILE`: Archivos `.ts` de menos de 8 LOC fuera de barriles y declaraciones `.d.ts`.
+- **Firmware (Python / análisis léxico de C++):**
+  - `GHOST_INTERFACE`, `MIDDLE_MAN_METHOD` y `DEEP_INHERITANCE`, con el mismo criterio que en backend.
+  - `UNREACHABLE_HEADER`: cabeceras que ningún archivo de producción incluye.
 
 ### Comandos de Ejecución:
 ```bash
@@ -297,6 +335,23 @@ npm run test:unit -- --coverage
 npm run test:e2e
 ```
 
+### Firmware (ESP32 + Arduino)
+
+```bash
+# 1. Validación de Arquitectura y auditorías
+./run.sh gauntlet
+./run.sh audit
+
+# 2. Pruebas en la PC, sin placa (requiere PlatformIO)
+./run.sh test
+
+# 3. Formato y análisis estático (requiere clang-format y clang-tidy)
+./run.sh lint
+
+# 4. Compilación para la placa (requiere PlatformIO)
+./run.sh build
+```
+
 ---
 
 ## 🛠️ Stack Tecnológico Recomendado
@@ -322,3 +377,12 @@ npm run test:e2e
 - **Validación & Schemas:** [Zod](https://zod.dev/)
 - **Testing:** [Vitest](https://vitest.dev/) + [Vue Test Utils](https://test-utils.vuejs.org/) + [Playwright](https://playwright.dev/)
 - **Linters & Tipado:** [ESLint](https://eslint.org/) + [typescript-eslint](https://typescript-eslint.io/) + [vue-tsc](https://github.com/vuejs/language-tools) + [Prettier](https://prettier.io/)
+
+### Firmware — ESP32 + Arduino
+
+- **Lenguaje:** C++17
+- **Framework:** [Arduino para ESP32](https://docs.espressif.com/projects/arduino-esp32/) con [PlatformIO](https://platformio.org/)
+- **Configuración:** `src/config.hpp` para parámetros y NVS (`Preferences`) para credenciales
+- **Testing:** [GoogleTest](https://google.github.io/googletest/) en la PC, con AddressSanitizer y UBSan
+- **Linters:** clang-format + clang-tidy
+- **Siguiente paso:** ESP-IDF, cuando el producto lo pida (ver la sección 4.5 de la spec)
