@@ -141,6 +141,8 @@ jobs:
   test-scaffolding-scripts:
     name: Scaffolding Scripts Validation
     runs-on: ubuntu-latest
+    env:
+      SPEC_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -173,3 +175,75 @@ jobs:
         run: |
           mkdir -p /tmp/ci_test_firmware
           ./scripts/init.sh firmware /tmp/ci_test_firmware
+
+      - name: Test init.sh --upgrade on Firmware
+        run: |
+          rm -r /tmp/ci_test_firmware/scripts/tests
+          ./scripts/init.sh firmware /tmp/ci_test_firmware --upgrade
+          cd /tmp/ci_test_firmware && pytest -q
+
+  test-scaffolding-windows:
+    name: Scaffolding on Windows (${{ matrix.shell }})
+    runs-on: windows-latest
+    env:
+      SPEC_REF: ${{ github.sha }}
+      PYTHONUTF8: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]  # Windows PowerShell 5.1 y PowerShell 7
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Python test tools
+        run: pip install pydantic pydantic-settings fastapi httpx pytest
+
+      - name: Test init.ps1 on Backend
+        run: |
+          ./scripts/init.ps1 -Type backend -TargetDir "$env:RUNNER_TEMP/backend"
+          cd "$env:RUNNER_TEMP/backend"
+          python tests/test_architecture.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Test init.ps1 on Frontend
+        run: |
+          ./scripts/init.ps1 -Type frontend -TargetDir "$env:RUNNER_TEMP/frontend"
+          cd "$env:RUNNER_TEMP/frontend"
+          node scripts/test_architecture.mjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Test init.ps1 on Firmware (comando del README, sin clonar)
+        run: |
+          $Url = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:SPEC_REF/scripts/init.ps1"
+          & ([scriptblock]::Create((iwr -useb $Url).Content)) -Type firmware -TargetDir "$env:RUNNER_TEMP/firmware"
+          cd "$env:RUNNER_TEMP/firmware"
+          python scripts/test_architecture.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Test that init.ps1 does not overwrite a project
+        run: |
+          ./scripts/init.ps1 -Type firmware -TargetDir "$env:RUNNER_TEMP/firmware"
+          if ($LASTEXITCODE -ne 1) { throw 'Debía detenerse ante un proyecto existente' }
+          exit 0
+
+      - name: Test init.ps1 -Upgrade on Firmware
+        run: |
+          Remove-Item -Recurse "$env:RUNNER_TEMP/firmware/scripts/tests"
+          ./scripts/init.ps1 -Type firmware -TargetDir "$env:RUNNER_TEMP/firmware" -Upgrade
+          cd "$env:RUNNER_TEMP/firmware"
+          pytest -q
+          if ($LASTEXITCODE -ne 0) { exit 1 }
