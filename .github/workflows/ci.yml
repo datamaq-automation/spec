@@ -101,6 +101,43 @@ jobs:
       - name: Execute ${{ matrix.check.name }}
         run: ${{ matrix.check.run }}
 
+  validate-firmware:
+    name: Firmware — ${{ matrix.check.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - name: Architecture & Quality Gauntlet
+            install: pytest
+            run: ./run.sh gauntlet && ./run.sh audit && pytest -v
+          - name: Format & Static Analysis
+            install: clang-format==19.1.7 clang-tidy==19.1.0
+            run: ./run.sh lint
+          - name: Native Tests & Coverage
+            install: platformio gcovr
+            run: ./run.sh test && pio test -e cobertura && gcovr --root . --filter lib/ .pio/build/cobertura --fail-under-line 85
+          - name: ESP32 Build
+            install: platformio
+            run: ./run.sh build
+    defaults:
+      run:
+        working-directory: firmware/template
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install tools
+        run: pip install ${{ matrix.check.install }}
+
+      - name: Execute ${{ matrix.check.name }}
+        run: ${{ matrix.check.run }}
+
   test-scaffolding-scripts:
     name: Scaffolding Scripts Validation
     runs-on: ubuntu-latest
@@ -131,3 +168,8 @@ jobs:
         run: |
           mkdir -p /tmp/ci_test_frontend
           ./scripts/init.sh frontend /tmp/ci_test_frontend
+
+      - name: Test init.sh on Firmware
+        run: |
+          mkdir -p /tmp/ci_test_firmware
+          ./scripts/init.sh firmware /tmp/ci_test_firmware
