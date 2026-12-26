@@ -109,6 +109,7 @@
 ├── src/
 │   ├── main.cpp                                 # setup() y loop(): crea los objetos, los conecta y reparte el tiempo
 │   ├── config.hpp                               # Parámetros y pines de la placa
+│   ├── secretos.example.hpp                     # (Cuando aplique) Modelo de secretos.hpp, con valores vacíos
 │   └── secretos.hpp                             # (Cuando aplique) Credenciales de desarrollo (NUNCA en git)
 ├── lib/
 │   ├── domain/                                  # CÍRCULO 1: reglas de negocio puras
@@ -152,7 +153,7 @@ El árbol indica **dónde va cada cosa**, no qué debe existir: no se crean carp
 
 ### 4.3. Configuración, Secretos & Logging
 * **Parámetros y pines:** constantes en `src/config.hpp`. Solo `src/` lo incluye; los demás reciben el valor por constructor o `Request`.
-* **Credenciales en desarrollo:** `src/secretos.hpp`, excluido de git.
+* **Credenciales en desarrollo:** `src/secretos.hpp`, excluido de git. Se versiona `src/secretos.example.hpp` con los mismos nombres y valores vacíos (`""`), para copiarlo en un clon nuevo. El código incluye solo `secretos.hpp`: si falta, la compilación falla en vez de grabar credenciales vacías.
 * **Credenciales en producción y datos por equipo** (WiFi, certificados, calibración): en NVS con `Preferences`, cargados en el aprovisionamiento (FR-05). Nunca en los mensajes de consola.
 * **Mensajes:** `Serial` o `log_e`/`log_w`/`log_i`, solo en `infrastructure` y `src`. Las capas puras devuelven un resultado y quien llama decide si lo informa.
 
@@ -175,7 +176,9 @@ El árbol indica **dónde va cada cosa**, no qué debe existir: no se crean carp
 7. **Mensajes solo por `Serial` o `log_x`:** sin `printf` ni `std::cout`.
 8. **`loop()` nunca se bloquea:**
    * Sin `delay()`: cada actividad compara `millis()` con su última ejecución, con resta sin signo (`ahora - ultimo >= periodo`), que sigue funcionando cuando el contador vuelve a cero.
-   * Toda espera de red o de bus tiene un límite de tiempo menor que el del watchdog (5 s por defecto).
+   * Toda espera de red o de bus tiene un límite de tiempo menor que el del watchdog (5 s por defecto). Cuenta la **suma** de las esperas posibles en una vuelta de `loop()`.
+   * **Las librerías de red suelen superar ese límite.** Con Arduino-ESP32 2.0.14 y PubSubClient 2.8: `connect()` espera hasta 3 s la conexión TCP y 15 s la respuesta del broker, y `publish()` puede esperar 10 s si el broker deja de responder con el WiFi conectado (`WiFiClient::write()`, sin parámetro para acortarlo). El DNS y la negociación TLS se suman.
+   * Por eso, un equipo con red la atiende en una tarea FreeRTOS propia, única dueña del cliente. `loop()` le entrega los datos por una cola de tamaño fijo y no espera si está llena.
    * `enableLoopWDT()` en `setup()`: si `loop()` se cuelga, el equipo se reinicia.
    * Una interrupción solo levanta un aviso (`volatile bool` o `std::atomic`) que atiende `loop()`: no imprime, no reserva memoria y no calcula.
 9. **Trazabilidad:** la primera línea de cada archivo C++ es su ruta relativa (`// lib/...`) y cada `.hpp` declara `#pragma once`.
@@ -183,7 +186,7 @@ El árbol indica **dónde va cada cosa**, no qué debe existir: no se crean carp
     * Todo archivo de `src/`, `lib/` y `test/` coincide con el árbol de 4.2.
     * Una excepción se declara en `scripts/excepciones.py` con regla, ruta, motivo e issue. Cuando deja de hacer falta, el guantelete exige borrarla.
 
-De la regla 8 solo se valida la ausencia de `delay()`; el resto, y el `[[nodiscard]]` de la 6, **no tienen validador automático** y se comprueban en la revisión.
+De la regla 8 solo se valida la ausencia de `delay()`; el resto, incluidas las esperas de red, y el `[[nodiscard]]` de la 6, **no tienen validador automático** y se comprueban en la revisión.
 
 ### 4.5. Camino a ESP-IDF
 
@@ -235,7 +238,7 @@ Los validadores leen C++ de forma **léxica**, no con un compilador: no expanden
 | `test_cabecera_de_ruta` | 9 |
 | `test_arbol_canonico`, `test_excepciones_validas` | 10 |
 
-Además, `test_god_components.py` limita el tamaño (400 líneas por archivo, 15 métodos o 250 líneas por clase, 60 líneas o complejidad 10 por función) y `test_clean_design.py` detecta interfaces sin segunda implementación, métodos pasamanos, herencia profunda y cabeceras sin uso.
+Además, `test_god_components.py` limita el tamaño (400 líneas por archivo, 15 métodos o 250 líneas por clase, 60 líneas o complejidad 10 por función) y `test_clean_design.py` detecta interfaces sin segunda implementación, métodos pasamanos, herencia profunda, cabeceras sin uso y funciones de `lib/` que producción no usa, aunque tengan pruebas.
 
 ### 5.3. Matriz de Verificación
 | Nivel | Comando | Necesita | Criterio |

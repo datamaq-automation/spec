@@ -195,7 +195,7 @@ El archivo [`firmware/template/scripts/test_architecture.py`](firmware/template/
 5. **`test_sin_esperas_bloqueantes()`:** Sin `delay()`.
 6. **`test_sin_reinicio_fuera_de_src()`:** `ESP.restart()` y `abort()` solo en `src/`.
 7. **`test_configuracion_centralizada()`:** `config.hpp`, `secretos.hpp` y números de pin solo en `src/`.
-8. **`test_sin_secretos()`:** Sin credenciales en el código ni en git.
+8. **`test_sin_secretos()`:** Sin credenciales en el código ni en git; `src/secretos.example.hpp` se versiona con valores vacíos.
 9. **`test_cabecera_de_ruta()`:** Ruta relativa en la primera línea y `#pragma once`.
 10. **`test_arbol_canonico()`:** Todo archivo tiene su lugar en el árbol de la spec.
 11. **`test_excepciones_validas()`:** Las excepciones declaradas apuntan a una regla y a un issue.
@@ -244,6 +244,7 @@ Las tres plantillas incorporan analizadores estáticos deterministas de zero-dep
 - **Backend (Python / AST):**
   - `GHOST_INTERFACE`: Protocolos o clases abstractas (`ABC`/`Protocol`) con 1 sola implementación concreta y sin mocks en tests.
   - `MIDDLE_MAN_METHOD`: Métodos pasamanos de 1 línea que solo delegan argumentos idénticos sin lógica ni política.
+  - `UNUSED_FUNCTION` (firmware): Funciones de `lib/` que producción no usa, aunque tengan pruebas.
   - `DEEP_INHERITANCE`: Clases con profundidad de herencia superior a 2 niveles (`DIT > 2`).
   - `ORPHAN_PRIVATE_SYMBOL`: Funciones, clases o métodos privados no llamados ni referenciados en su módulo.
   - `SPECULATIVE_MICRO_FILE`: Archivos micro-fragmentados (< 10 LOC) que dispersan el contexto.
