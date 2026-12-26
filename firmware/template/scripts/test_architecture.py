@@ -1,6 +1,6 @@
 """scripts/test_architecture.py — El Guantelete de Restricciones Extremas (Firmware ESP32 + Arduino).
 
-Análisis estático determinista de lib/ y src/ con la librería estándar de Python.
+Análisis estático determinista de src/ y test/ con la librería estándar de Python.
 Las reglas y su motivo están en docs/srs-spec-firmware-arduino.md, sección 4.4.
 
 Uso:
@@ -32,8 +32,8 @@ DEPENDENCIAS: dict[str, set[str]] = {
     "domain": set(),
     "application": {"domain"},
     "adapters": {"domain", "application"},
-    "infrastructure": {"domain", "application", "adapters"},
-    "src": set(CAPAS),
+    "placa": {"domain", "application", "adapters"},
+    "raiz": set(CAPAS),
 }
 
 # Cabeceras estándar admitidas en las capas puras: no reservan heap, no bloquean, no hacen E/S.
@@ -47,13 +47,13 @@ STD_PURAS = frozenset(_STD_PURAS.split())
 # cstdio solo en adapters, para snprintf
 STD_POR_CAPA = {"adapters": STD_PURAS | {"cstdio"}}
 
-TODAS = (*CAPAS, "src")
+TODAS = (*CAPAS, "raiz")
 
 Hallazgo = tuple[str, str]  # (ruta relativa, mensaje)
 
 
 def _fuentes(raiz: Path, *carpetas: str) -> Iterator[tuple[str, str]]:
-    for archivo in archivos_cpp(raiz, *(carpetas or ("lib", "src"))):
+    for archivo in archivos_cpp(raiz, *(carpetas or ("src",))):
         yield archivo.relative_to(raiz).as_posix(), archivo.read_text(encoding="utf-8")
 
 
@@ -75,24 +75,24 @@ def verify_dependencias_de_capas(raiz: Path) -> list[Hallazgo]:
         if not capa:
             continue
         for cabecera, _, linea in includes(codigo):
-            destino = cabecera.split("/")[0]
-            if "/" in cabecera and destino in CAPAS:
+            destino = capa_de(f"src/{cabecera}")
+            if destino in CAPAS:
                 if destino != capa and destino not in DEPENDENCIAS[capa]:
                     errores.append((rel, f"{linea}: '{capa}' no puede incluir '{cabecera}'"))
             elif capa in CAPAS_PURAS and cabecera not in STD_POR_CAPA.get(capa, STD_PURAS):
                 errores.append(
                     (
                         rel,
-                        f"{linea}: '{cabecera}' no está admitida en '{capa}' (va en infrastructure)",
+                        f"{linea}: '{cabecera}' no está admitida en '{capa}' (va en src/placa/)",
                     )
                 )
     return errores
 
 
 def verify_includes_absolutos(raiz: Path) -> list[Hallazgo]:
-    """Prohíbe rutas relativas: los includes parten de la capa ("domain/...")."""
+    """Prohíbe rutas relativas: los includes parten de src/ ("salud/domain/...")."""
     return [
-        (rel, f"{linea}: include relativo '{cabecera}'; use la ruta desde la capa")
+        (rel, f"{linea}: include relativo '{cabecera}'; use la ruta desde src/")
         for rel, codigo in _fuentes(raiz)
         for cabecera, _, linea in includes(codigo)
         if cabecera.startswith(".") or "/../" in cabecera
@@ -134,7 +134,7 @@ def verify_sin_memoria_dinamica(raiz: Path) -> list[Hallazgo]:
 
 
 def verify_sin_salida_directa(raiz: Path) -> list[Hallazgo]:
-    """Los mensajes salen por Serial o log_x, en infrastructure o src/."""
+    """Los mensajes salen por Serial o log_x, en placa/ o en la raíz."""
     return _verificar_patron(raiz, _SALIDA, "escribe directo a consola; use Serial o log_x", TODAS)
 
 
@@ -143,19 +143,21 @@ def verify_sin_esperas_bloqueantes(raiz: Path) -> list[Hallazgo]:
     return _verificar_patron(raiz, _ESPERA, "bloquea el equipo; compare millis()", TODAS)
 
 
-def verify_sin_reinicio_fuera_de_src(raiz: Path) -> list[Hallazgo]:
-    """Solo src/ puede decidir un reinicio; el resto informa el error a quien llama."""
-    return _verificar_patron(raiz, _REINICIA, "reinicia el equipo; solo se admite en src/", CAPAS)
+def verify_reinicio_solo_en_la_raiz(raiz: Path) -> list[Hallazgo]:
+    """Solo la raíz (src/main.cpp) puede decidir un reinicio; el resto informa el error a quien llama."""
+    return _verificar_patron(
+        raiz, _REINICIA, "reinicia el equipo; solo se admite en src/main.cpp", CAPAS
+    )
 
 
 def verify_configuracion_centralizada(raiz: Path) -> list[Hallazgo]:
-    """config.hpp, secretos.hpp y los números de pin quedan en src/ y se pasan por constructor."""
+    """config.hpp, secretos.hpp y los números de pin quedan en la raíz y se pasan por constructor."""
     incluidos = [
-        (rel, f"{linea}: '{cabecera}' se incluye solo en src/; inyecte el valor")
-        for rel, codigo in _fuentes(raiz, "lib")
+        (rel, f"{linea}: '{cabecera}' se incluye solo en src/main.cpp; inyecte el valor")
+        for rel, codigo in _fuentes(raiz)
         for cabecera, _, linea in includes(codigo)
         if Path(cabecera).name in ("config.hpp", "secretos.hpp", "secretos.example.hpp")
-        and capa_de(rel) == "infrastructure"
+        and capa_de(rel) == "placa"
     ]
     return incluidos + _verificar_patron(
         raiz, _PIN, "es un pin fijo: se define en src/config.hpp y se inyecta", CAPAS
@@ -221,15 +223,10 @@ _RESTO = r"(?:[a-z0-9_]+/)*[a-z0-9_]+"
 _ARBOL = tuple(
     re.compile(p)
     for p in (
-        rf"^src/{_RESTO}\.(?:cpp|hpp)$",
+        r"^src/[a-z0-9_]+\.(?:cpp|hpp)$",
         r"^src/secretos\.example\.hpp$",
-        rf"^lib/(?:{'|'.join(CAPAS)})/library\.json$",
-        rf"^lib/(?P<c>domain|infrastructure)/include/(?P=c)/{_CTX}/{_RESTO}\.hpp$",
-        rf"^lib/application/include/application/{_CTX}/use_cases/{_RESTO}\.hpp$",
-        rf"^lib/adapters/include/adapters/{_CTX}/(?:controllers|presenters|gateways)/{_RESTO}\.hpp$",
-        rf"^lib/(?:domain|infrastructure)/src/{_CTX}/{_RESTO}\.(?:cpp|hpp)$",
-        rf"^lib/application/src/{_CTX}/use_cases/{_RESTO}\.cpp$",
-        rf"^lib/adapters/src/{_CTX}/(?:controllers|presenters|gateways)/{_RESTO}\.cpp$",
+        rf"^src/placa/{_RESTO}\.(?:cpp|hpp)$",
+        rf"^src/(?!placa/){_CTX}/(?:{'|'.join(CAPAS_PURAS)})/{_RESTO}\.(?:cpp|hpp)$",
         rf"^test/test_{_CTX}/(?:main|{_RESTO}_test)\.cpp$",
         rf"^test/test_{_CTX}/{_RESTO}\.hpp$",
     )
@@ -239,7 +236,7 @@ _ARBOL = tuple(
 def verify_cabecera_de_ruta(raiz: Path) -> list[Hallazgo]:
     """La primera línea es '// ruta/relativa' y cada .hpp declara #pragma once."""
     errores: list[Hallazgo] = []
-    for rel, codigo in _fuentes(raiz, "lib", "src", "test"):
+    for rel, codigo in _fuentes(raiz, "src", "test"):
         if codigo.split("\n", 1)[0].strip() != f"// {rel}":
             errores.append((rel, f"la primera línea debe ser '// {rel}'"))
         if rel.endswith((".hpp", ".h")) and "#pragma once" not in limpiar(codigo):
@@ -248,7 +245,7 @@ def verify_cabecera_de_ruta(raiz: Path) -> list[Hallazgo]:
 
 
 def verify_arbol_canonico(raiz: Path) -> list[Hallazgo]:
-    """Todo archivo de src/, lib/ y test/ tiene su lugar en el árbol de 4.2."""
+    """Todo archivo de src/ y test/ tiene su lugar en el árbol de 4.2; lib/ no se usa."""
     return [
         (rel, "no coincide con el árbol canónico de 4.2")
         for carpeta in ("src", "lib", "test")
@@ -269,12 +266,12 @@ SUITES: dict[str, tuple[str, Callable[[Path], list[Hallazgo]]]] = {
     "test_sin_memoria_dinamica": ("Sin heap en capas puras", verify_sin_memoria_dinamica),
     "test_sin_salida_directa": ("Mensajes solo por Serial o log_x", verify_sin_salida_directa),
     "test_sin_esperas_bloqueantes": ("Sin delay()", verify_sin_esperas_bloqueantes),
-    "test_sin_reinicio_fuera_de_src": (
-        "Sin reinicios fuera de src/",
-        verify_sin_reinicio_fuera_de_src,
+    "test_reinicio_solo_en_la_raiz": (
+        "Reinicios solo en la raíz",
+        verify_reinicio_solo_en_la_raiz,
     ),
     "test_configuracion_centralizada": (
-        "Configuración y pines solo en src/",
+        "Configuración y pines solo en la raíz",
         verify_configuracion_centralizada,
     ),
     "test_sin_secretos": ("Sin secretos en código ni en git", verify_sin_secretos),
@@ -352,8 +349,8 @@ def test_sin_esperas_bloqueantes() -> None:
     _afirmar("test_sin_esperas_bloqueantes")
 
 
-def test_sin_reinicio_fuera_de_src() -> None:
-    _afirmar("test_sin_reinicio_fuera_de_src")
+def test_reinicio_solo_en_la_raiz() -> None:
+    _afirmar("test_reinicio_solo_en_la_raiz")
 
 
 def test_configuracion_centralizada() -> None:

@@ -10,8 +10,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-CAPAS = ("domain", "application", "adapters", "infrastructure")
 CAPAS_PURAS = ("domain", "application", "adapters")
+CAPAS = (*CAPAS_PURAS, "placa")
 EXTENSIONES = (".hpp", ".cpp", ".h", ".c", ".cc", ".hh")
 
 _TOKEN = re.compile(
@@ -73,12 +73,16 @@ def archivos_cpp(raiz: Path, *carpetas: str) -> list[Path]:
 
 
 def capa_de(rel: str) -> str:
-    """Capa de una ruta relativa: 'domain', ..., 'src' o '' si no pertenece a ninguna."""
+    """Capa de una ruta relativa: una de CAPAS, 'raiz' (src/main.cpp) o '' si no tiene."""
     partes = rel.split("/")
-    if partes[0] == "src":
-        return "src"
-    if partes[0] == "lib" and len(partes) > 2 and partes[1] in CAPAS:
-        return partes[1]
+    if partes[0] != "src":
+        return ""
+    if len(partes) == 2:
+        return "raiz"
+    if partes[1] == "placa":
+        return "placa"
+    if len(partes) > 3 and partes[2] in CAPAS_PURAS:
+        return partes[2]
     return ""
 
 

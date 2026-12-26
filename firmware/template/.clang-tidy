@@ -11,4 +11,4 @@ Checks: >
   modernize-use-override,
   performance-*
 WarningsAsErrors: '*'
-HeaderFilterRegex: 'lib/(domain|application|adapters)/.*'
+HeaderFilterRegex: 'src/[^/]+/(domain|application|adapters)/.*'

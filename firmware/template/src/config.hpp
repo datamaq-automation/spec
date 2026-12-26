@@ -1,5 +1,5 @@
 // src/config.hpp
-// Parámetros y pines de la placa. Solo src/ incluye este archivo.
+// Parámetros y pines de la placa. Solo la raíz de src/ incluye este archivo.
 #pragma once
 
 #include <cstdint>

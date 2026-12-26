@@ -1,10 +1,10 @@
 // test/test_salud/estado_salud_test.cpp
-#include "domain/salud/estado_salud.hpp"
+#include "salud/domain/estado_salud.hpp"
 
 #include <gtest/gtest.h>
 
-using domain::salud::evaluar_estado;
-using domain::salud::NivelSalud;
+using salud::domain::evaluar_estado;
+using salud::domain::NivelSalud;
 
 TEST(EstadoSalud, HeapPorEncimaDelMinimoEsOk) {
     EXPECT_EQ(evaluar_estado(0, 101, 100).nivel, NivelSalud::Ok);

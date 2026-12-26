@@ -3,20 +3,20 @@
 
 #include <Arduino.h>
 
-#include "adapters/salud/presenters/salud_presenter.hpp"
-#include "application/salud/use_cases/evaluar_salud.hpp"
 #include "config.hpp"
-#include "infrastructure/sistema/arduino_sistema_gateway.hpp"
+#include "placa/arduino_sistema_gateway.hpp"
+#include "salud/adapters/salud_presenter.hpp"
+#include "salud/application/evaluar_salud.hpp"
 
 namespace {
 
-infrastructure::sistema::ArduinoSistemaGateway sistema;
-application::salud::EvaluarSaludUseCase evaluar_salud{sistema};
+placa::ArduinoSistemaGateway sistema;
+salud::application::EvaluarSaludUseCase evaluar_salud{sistema};
 
 void reportar_salud() {
-    adapters::salud::BufferJson buffer{};
+    salud::adapters::BufferJson buffer{};
     const auto estado = evaluar_salud.execute({config::kHeapMinimoBytes});
-    if (const auto json = adapters::salud::formatear_json(estado, buffer)) {
+    if (const auto json = salud::adapters::formatear_json(estado, buffer)) {
         Serial.write(json->data(), json->size());
         Serial.println();
     }

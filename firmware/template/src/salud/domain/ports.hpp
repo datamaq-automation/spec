@@ -1,9 +1,9 @@
-// lib/domain/include/domain/salud/ports.hpp
+// src/salud/domain/ports.hpp
 #pragma once
 
 #include <cstdint>
 
-namespace domain::salud {
+namespace salud::domain {
 
 class SistemaGateway {
 public:
@@ -13,4 +13,4 @@ public:
     [[nodiscard]] virtual std::uint32_t heap_libre_bytes() const = 0;
 };
 
-}  // namespace domain::salud
+}  // namespace salud::domain

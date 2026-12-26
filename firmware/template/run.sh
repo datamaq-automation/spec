@@ -43,13 +43,13 @@ case "$COMMAND" in
         python3 scripts/test_god_components.py --strict
         ;;
     format)
-        find src lib test \( -name '*.cpp' -o -name '*.hpp' \) -exec clang-format -i {} +
+        find src test \( -name '*.cpp' -o -name '*.hpp' \) -exec clang-format -i {} +
         ;;
     lint)
-        find src lib test \( -name '*.cpp' -o -name '*.hpp' \) \
+        find src test \( -name '*.cpp' -o -name '*.hpp' \) \
             -exec clang-format --dry-run --Werror {} +
-        find lib/domain lib/application lib/adapters -name '*.cpp' -exec clang-tidy --quiet {} -- \
-            -std=c++17 -Ilib/domain/include -Ilib/application/include -Ilib/adapters/include \;
+        find src -mindepth 3 -name '*.cpp' -not -path 'src/placa/*' -exec clang-tidy --quiet {} -- \
+            -std=c++17 -Isrc \;
         ;;
     build)
         ensure_pio
@@ -70,7 +70,7 @@ case "$COMMAND" in
         echo "Uso: ./run.sh [COMANDO] [OPCIONES]"
         echo ""
         echo "Sin placa:"
-        echo "  test            : Compila domain, application y adapters para la PC y corre las pruebas"
+        echo "  test            : Compila los módulos (sin placa/) para la PC y corre las pruebas"
         echo "  gauntlet        : Ejecuta el Guantelete de Restricciones (test_architecture.py)"
         echo "  audit           : Ejecuta auditorías de código muerto y componentes Dios"
         echo "  lint            : Verifica formato y análisis estático (requiere clang-format y clang-tidy)"

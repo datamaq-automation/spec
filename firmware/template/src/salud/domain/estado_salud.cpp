@@ -1,7 +1,7 @@
-// lib/domain/src/salud/estado_salud.cpp
-#include "domain/salud/estado_salud.hpp"
+// src/salud/domain/estado_salud.cpp
+#include "salud/domain/estado_salud.hpp"
 
-namespace domain::salud {
+namespace salud::domain {
 
 EstadoSalud evaluar_estado(std::uint64_t uptime_ms, std::uint32_t heap_libre_bytes,
                            std::uint32_t heap_minimo_bytes) {
@@ -10,4 +10,4 @@ EstadoSalud evaluar_estado(std::uint64_t uptime_ms, std::uint32_t heap_libre_byt
     return EstadoSalud{nivel, uptime_ms, heap_libre_bytes};
 }
 
-}  // namespace domain::salud
+}  // namespace salud::domain

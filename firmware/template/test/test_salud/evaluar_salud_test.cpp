@@ -1,5 +1,5 @@
 // test/test_salud/evaluar_salud_test.cpp
-#include "application/salud/use_cases/evaluar_salud.hpp"
+#include "salud/application/evaluar_salud.hpp"
 
 #include <gtest/gtest.h>
 
@@ -7,7 +7,7 @@
 
 namespace {
 
-class SistemaFalso final : public domain::salud::SistemaGateway {
+class SistemaFalso final : public salud::domain::SistemaGateway {
 public:
     SistemaFalso(std::uint64_t uptime, std::uint32_t heap) : uptime_{uptime}, heap_{heap} {}
 
@@ -23,11 +23,11 @@ private:
 
 TEST(EvaluarSaludUseCase, CombinaLecturasDelSistemaConElMinimoPedido) {
     const SistemaFalso sistema{5000, 1024};
-    const application::salud::EvaluarSaludUseCase caso{sistema};
+    const salud::application::EvaluarSaludUseCase caso{sistema};
 
     const auto estado = caso.execute({2048});
 
-    EXPECT_EQ(estado.nivel, domain::salud::NivelSalud::Degradado);
+    EXPECT_EQ(estado.nivel, salud::domain::NivelSalud::Degradado);
     EXPECT_EQ(estado.uptime_ms, 5000U);
     EXPECT_EQ(estado.heap_libre_bytes, 1024U);
 }

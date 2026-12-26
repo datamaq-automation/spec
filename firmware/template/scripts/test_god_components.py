@@ -30,12 +30,12 @@ def _motivos(*limites: tuple[int, int, str]) -> list[str]:
 
 
 def scan_directory(raiz: Path | None = None) -> dict[str, list[dict[str, Any]]]:
-    """Métricas de archivos, clases y funciones de lib/ y src/, de mayor a menor."""
+    """Métricas de archivos, clases y funciones de src/, de mayor a menor."""
     raiz = raiz or find_project_root()
     archivos: list[dict[str, Any]] = []
     clases: list[dict[str, Any]] = []
     funciones: list[dict[str, Any]] = []
-    for archivo in archivos_cpp(raiz, "lib", "src"):
+    for archivo in archivos_cpp(raiz, "src"):
         rel = archivo.relative_to(raiz).as_posix()
         codigo = archivo.read_text(encoding="utf-8")
         loc = sum(1 for linea in limpiar(codigo).splitlines() if linea.strip())

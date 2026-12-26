@@ -1,14 +1,14 @@
-// lib/adapters/src/salud/presenters/salud_presenter.cpp
-#include "adapters/salud/presenters/salud_presenter.hpp"
+// src/salud/adapters/salud_presenter.cpp
+#include "salud/adapters/salud_presenter.hpp"
 
 #include <cinttypes>
 #include <cstdio>
 
-namespace adapters::salud {
+namespace salud::adapters {
 
-std::optional<std::string_view> formatear_json(const domain::salud::EstadoSalud& estado,
+std::optional<std::string_view> formatear_json(const domain::EstadoSalud& estado,
                                                BufferJson& destino) {
-    const char* nivel = estado.nivel == domain::salud::NivelSalud::Ok ? "ok" : "degradado";
+    const char* nivel = estado.nivel == domain::NivelSalud::Ok ? "ok" : "degradado";
     const int escritos =
         std::snprintf(destino.data(), destino.size(),
                       R"({"estado":"%s","uptime_ms":%)" PRIu64 R"(,"heap_libre":%)" PRIu32 "}",
@@ -19,4 +19,4 @@ std::optional<std::string_view> formatear_json(const domain::salud::EstadoSalud&
     return std::string_view{destino.data(), static_cast<std::size_t>(escritos)};
 }
 
-}  // namespace adapters::salud
+}  // namespace salud::adapters

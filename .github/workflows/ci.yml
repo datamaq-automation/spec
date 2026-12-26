@@ -116,7 +116,7 @@ jobs:
             run: ./run.sh lint
           - name: Native Tests & Coverage
             install: platformio gcovr
-            run: ./run.sh test && pio test -e cobertura && gcovr --root . --filter lib/ .pio/build/cobertura --fail-under-line 85
+            run: ./run.sh test && pio test -e cobertura && gcovr --root . --filter src/ .pio/build/cobertura --fail-under-line 85
           - name: ESP32 Build
             install: platformio
             run: ./run.sh build

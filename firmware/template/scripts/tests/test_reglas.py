@@ -13,15 +13,15 @@ from test_architecture import SUITES, ejecutar, verificar_excepciones
 from test_clean_design import analizar_proyecto
 from test_god_components import componentes_dios, scan_directory
 
-DOMINIO = "lib/domain/src/salud/malo.cpp"
-INFRA = "lib/infrastructure/src/sistema/malo.cpp"
+DOMINIO = "src/salud/domain/malo.cpp"
+INFRA = "src/placa/sistema/malo.cpp"
 
 
 @pytest.fixture
 def proyecto(tmp_path: Path) -> Path:
     """Copia de la plantilla, que cumple todas las reglas."""
     raiz = find_project_root()
-    for carpeta in ("src", "lib", "test", "scripts"):
+    for carpeta in ("src", "test", "scripts"):
         shutil.copytree(
             raiz / carpeta, tmp_path / carpeta, ignore=shutil.ignore_patterns("__pycache__")
         )
@@ -39,7 +39,10 @@ def _escribir(raiz: Path, rel: str, codigo: str) -> None:
 @pytest.mark.parametrize(
     ("regla", "rel", "codigo"),
     [
-        ("test_dependencias_de_capas", DOMINIO, '#include "application/salud/x.hpp"'),
+        ("test_dependencias_de_capas", DOMINIO, '#include "salud/application/x.hpp"'),
+        ("test_dependencias_de_capas", DOMINIO, '#include "otro/adapters/x.hpp"'),
+        ("test_dependencias_de_capas", DOMINIO, '#include "placa/x.hpp"'),
+        ("test_dependencias_de_capas", "src/a/adapters/x.cpp", '#include "placa/x.hpp"'),
         ("test_dependencias_de_capas", DOMINIO, '#include "freertos/FreeRTOS.h"'),
         ("test_dependencias_de_capas", DOMINIO, "#include <Arduino.h>"),
         ("test_dependencias_de_capas", DOMINIO, "#include <vector>"),
@@ -48,7 +51,7 @@ def _escribir(raiz: Path, rel: str, codigo: str) -> None:
         ("test_sin_memoria_dinamica", DOMINIO, "int* p = new int[4];"),
         ("test_sin_memoria_dinamica", DOMINIO, "void f() { void* p = malloc(4); }"),
         ("test_sin_salida_directa", INFRA, 'void f() { printf("x"); }'),
-        ("test_sin_reinicio_fuera_de_src", INFRA, "void f() { ESP.restart(); }"),
+        ("test_reinicio_solo_en_la_raiz", INFRA, "void f() { ESP.restart(); }"),
         ("test_sin_esperas_bloqueantes", INFRA, "void f() { delay(10); }"),
         ("test_sin_esperas_bloqueantes", "src/red.cpp", "void f() { delay(10); }"),
         ("test_configuracion_centralizada", INFRA, '#include "config.hpp"'),
@@ -57,7 +60,10 @@ def _escribir(raiz: Path, rel: str, codigo: str) -> None:
         ("test_sin_secretos", INFRA, 'constexpr char kWifiPassword[] = "hunter2hunter2";'),
         ("test_sin_secretos", INFRA, 'auto u = "mqtt://user:clave@broker";'),
         ("test_arbol_canonico", "lib/utils/x.cpp", ""),
-        ("test_arbol_canonico", "lib/domain/.gitkeep", ""),
+        ("test_arbol_canonico", "src/salud/.gitkeep", ""),
+        ("test_arbol_canonico", "src/salud/x.cpp", ""),
+        ("test_arbol_canonico", "src/domain/salud/x.hpp", ""),
+        ("test_arbol_canonico", "src/placa.old/x.cpp", ""),
         ("test_arbol_canonico", "src/config.example.hpp", ""),
         ("test_configuracion_centralizada", INFRA, '#include "secretos.example.hpp"'),
         (
@@ -78,6 +84,10 @@ def test_regla_rechaza(proyecto: Path, regla: str, rel: str, codigo: str) -> Non
     ("regla", "rel", "codigo"),
     [
         ("test_dependencias_de_capas", DOMINIO, "// #include <vector>\n#include <array>"),
+        ("test_dependencias_de_capas", DOMINIO, '#include "otro/domain/x.hpp"'),
+        ("test_dependencias_de_capas", INFRA, '#include "salud/adapters/x.hpp"\n#include <SPI.h>'),
+        ("test_arbol_canonico", "src/placa/spi/bus.hpp", ""),
+        ("test_arbol_canonico", "src/otro/domain/x.cpp", ""),
         (
             "test_sin_memoria_dinamica",
             DOMINIO,
@@ -98,7 +108,7 @@ def test_regla_rechaza(proyecto: Path, regla: str, rel: str, codigo: str) -> Non
             'constexpr char kWifiPassword[] = "";',
         ),
         ("test_arbol_canonico", "src/secretos.example.hpp", ""),
-        ("test_sin_reinicio_fuera_de_src", "src/red.cpp", "void f() { ESP.restart(); }"),
+        ("test_reinicio_solo_en_la_raiz", "src/red.cpp", "void f() { ESP.restart(); }"),
         ("test_sin_secretos", INFRA, 'constexpr char kNvsKeyPassword[] = "pass";'),
     ],
 )
@@ -108,7 +118,7 @@ def test_regla_acepta(proyecto: Path, regla: str, rel: str, codigo: str) -> None
 
 
 def test_cabecera_y_pragma_once(proyecto: Path) -> None:
-    rel = "lib/domain/include/domain/salud/x.hpp"
+    rel = "src/salud/domain/x.hpp"
     (proyecto / rel).parent.mkdir(parents=True, exist_ok=True)
     (proyecto / rel).write_text("struct X {};\n", encoding="utf-8")
     assert len(ejecutar("test_cabecera_de_ruta", proyecto)) == 2
@@ -171,7 +181,7 @@ def test_diseno_limpio_detecta(proyecto: Path, codigo: str, esperado: str) -> No
 
 
 def test_cabecera_sin_uso(proyecto: Path) -> None:
-    _escribir(proyecto, "lib/domain/include/domain/salud/x.hpp", "#pragma once")
+    _escribir(proyecto, "src/salud/domain/x.hpp", "#pragma once")
     assert [e.split("]")[0] for e in analizar_proyecto(proyecto)] == ["[UNREACHABLE_HEADER"]
 
 

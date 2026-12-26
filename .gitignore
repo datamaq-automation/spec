@@ -15,7 +15,6 @@ downloads/
 eggs/
 .eggs/
 lib/
-!firmware/template/lib/
 lib64/
 parts/
 sdist/

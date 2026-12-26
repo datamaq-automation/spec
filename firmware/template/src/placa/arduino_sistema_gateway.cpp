@@ -1,9 +1,9 @@
-// lib/infrastructure/src/sistema/arduino_sistema_gateway.cpp
-#include "infrastructure/sistema/arduino_sistema_gateway.hpp"
+// src/placa/arduino_sistema_gateway.cpp
+#include "placa/arduino_sistema_gateway.hpp"
 
 #include <Arduino.h>
 
-namespace infrastructure::sistema {
+namespace placa {
 
 std::uint64_t ArduinoSistemaGateway::uptime_ms() const {
     // millis() vuelve a cero a los 49 días; este contador de 64 bits no.
@@ -14,4 +14,4 @@ std::uint32_t ArduinoSistemaGateway::heap_libre_bytes() const {
     return ESP.getFreeHeap();
 }
 
-}  // namespace infrastructure::sistema
+}  // namespace placa

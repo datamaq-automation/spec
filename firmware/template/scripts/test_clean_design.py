@@ -5,7 +5,7 @@ Antipatrones:
   - DEEP_INHERITANCE: más de 2 niveles de herencia.
   - MIDDLE_MAN_METHOD: método que solo reenvía los mismos argumentos a otro del mismo nombre.
   - UNREACHABLE_HEADER: .hpp de producción que ningún archivo de producción incluye.
-  - UNUSED_FUNCTION: función de lib/ que producción no usa, aunque tenga pruebas. Compara nombres:
+  - UNUSED_FUNCTION: función que producción no usa, aunque tenga pruebas. Compara nombres:
     si otra función usada se llama igual, no avisa.
 
 Uso:
@@ -22,7 +22,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from cpp_lexico import analizar, archivos_cpp, find_project_root, includes, limpiar
+from cpp_lexico import analizar, archivos_cpp, capa_de, find_project_root, includes, limpiar
 
 MAX_HERENCIA = 2
 _REENVIO = re.compile(r"^\s*(?:return\s+)?\w+(?:\.|->)(\w+)\(([^()]*)\)\s*;\s*$")
@@ -57,7 +57,7 @@ def _clases_y_metodos(raiz: Path) -> list[str]:
     bases: dict[str, list[str]] = {}
     abstractas: dict[str, str] = {}
     lugares: dict[str, str] = {}
-    for archivo in archivos_cpp(raiz, "lib", "src", "test"):
+    for archivo in archivos_cpp(raiz, "src", "test"):
         rel = archivo.relative_to(raiz).as_posix()
         clases, funciones = analizar(archivo.read_text(encoding="utf-8"))
         for c in clases:
@@ -91,7 +91,7 @@ def _clases_y_metodos(raiz: Path) -> list[str]:
 
 def _cabeceras_sin_uso(raiz: Path) -> list[str]:
     errores: list[str] = []
-    produccion = archivos_cpp(raiz, "lib", "src")
+    produccion = archivos_cpp(raiz, "src")
     incluidas = {
         cabecera for a in produccion for cabecera, _, _ in includes(a.read_text(encoding="utf-8"))
     }
@@ -112,7 +112,7 @@ def _funciones_sin_uso(raiz: Path) -> list[str]:
     virtuales: set[str] = set()
     redefinidas: set[str] = set()
     definidas: list[tuple[str, str, Counter[str]]] = []
-    for archivo in archivos_cpp(raiz, "lib", "src"):
+    for archivo in archivos_cpp(raiz, "src"):
         rel = archivo.relative_to(raiz).as_posix()
         codigo = archivo.read_text(encoding="utf-8")
         clases, funciones = analizar(codigo)
@@ -125,7 +125,7 @@ def _funciones_sin_uso(raiz: Path) -> list[str]:
             usos += en_cuerpo
             fin = f.inicio_cuerpo + len(f.cuerpo)
             externo = externo[: f.inicio_cuerpo] + " " * len(f.cuerpo) + externo[fin:]
-            if rel.startswith("lib/"):
+            if capa_de(rel) != "raiz":  # setup() y loop() los llama Arduino
                 definidas.append((f.nombre.split("::")[-1], f"{rel}:{f.linea}", en_cuerpo))
         for directiva in _DIRECTIVA.findall(externo):
             usos.update(re.findall(r"\w+", directiva))
