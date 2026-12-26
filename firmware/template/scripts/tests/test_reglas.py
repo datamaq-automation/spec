@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -108,6 +109,7 @@ def test_regla_acepta(proyecto: Path, regla: str, rel: str, codigo: str) -> None
 
 def test_cabecera_y_pragma_once(proyecto: Path) -> None:
     rel = "lib/domain/include/domain/salud/x.hpp"
+    (proyecto / rel).parent.mkdir(parents=True, exist_ok=True)
     (proyecto / rel).write_text("struct X {};\n", encoding="utf-8")
     assert len(ejecutar("test_cabecera_de_ruta", proyecto)) == 2
 
@@ -210,6 +212,14 @@ def test_funcion_sin_uso(proyecto: Path, codigo: str) -> None:
 def test_funcion_en_uso(proyecto: Path, codigo: str) -> None:
     _escribir(proyecto, INFRA, codigo)
     assert analizar_proyecto(proyecto) == []
+
+
+def test_archivo_grande_no_demora(proyecto: Path) -> None:
+    lineas = "    x += 1;  // comentario\n" * 400
+    _escribir(proyecto, INFRA, f"int f() {{\n{lineas}}}\nstatic const int kX = f();")
+    inicio = time.perf_counter()
+    assert analizar_proyecto(proyecto) == []
+    assert time.perf_counter() - inicio < 2
 
 
 def test_componentes_dios(proyecto: Path) -> None:

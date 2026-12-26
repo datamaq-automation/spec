@@ -129,7 +129,9 @@ def _funciones_sin_uso(raiz: Path) -> list[str]:
                 definidas.append((f.nombre.split("::")[-1], f"{rel}:{f.linea}", en_cuerpo))
         for directiva in _DIRECTIVA.findall(externo):
             usos.update(re.findall(r"\w+", directiva))
-        usos.update(_USO_EXTERNO.findall(_DIRECTIVA.sub("", externo)))
+        # Con los espacios sin juntar, los cuerpos borrados vuelven lentísima la búsqueda
+        compacto = re.sub(r"\s+", " ", _DIRECTIVA.sub("", externo))
+        usos.update(_USO_EXTERNO.findall(compacto))
 
     # Un override de una clase ajena al proyecto lo llama su librería
     omitidas = clases_propias | _IMPLICITAS | (redefinidas - virtuales)
