@@ -12,9 +12,9 @@ set -euo pipefail
 # ==============================================================================
 
 REPO="datamaq-automation/spec"
-BRANCH="main"
-TARBALL_URL="https://codeload.github.com/${REPO}/tar.gz/refs/heads/${BRANCH}"
-RAW_BASE_URL="https://raw.githubusercontent.com/${REPO}/${BRANCH}"
+REF="${SPEC_REF:-main}"  # Rama o commit de donde se descarga; el CI usa el commit que prueba
+TARBALL_URL="https://codeload.github.com/${REPO}/tar.gz/${REF}"
+RAW_BASE_URL="https://raw.githubusercontent.com/${REPO}/${REF}"
 
 TYPE=""
 TARGET_DIR=""
@@ -116,8 +116,8 @@ if [[ "$MODE" == "upgrade" ]]; then
         curl -fsSL "${RAW_BASE_URL}/backend/template/tests/test_clean_design.py" -o "${TARGET_DIR}/tests/test_clean_design.py"
         curl -fsSL "${RAW_BASE_URL}/backend/template/.pre-commit-config.yaml" -o "${TARGET_DIR}/.pre-commit-config.yaml"
     elif [[ "$TYPE" == "firmware" ]]; then
-        mkdir -p "${TARGET_DIR}/scripts"
-        for validador in cpp_lexico test_architecture test_god_components test_clean_design; do
+        mkdir -p "${TARGET_DIR}/scripts/tests"
+        for validador in cpp_lexico test_architecture test_god_components test_clean_design tests/test_reglas; do
             curl -fsSL "${RAW_BASE_URL}/firmware/template/scripts/${validador}.py" -o "${TARGET_DIR}/scripts/${validador}.py"
         done
         curl -fsSL "${RAW_BASE_URL}/firmware/template/.pre-commit-config.yaml" -o "${TARGET_DIR}/.pre-commit-config.yaml"
@@ -138,7 +138,7 @@ else
 
     # 1. Descargar y extraer el template correspondiente
     echo "📦 1/3 Descargando scaffolding del template ($TYPE)..."
-    curl -sL "$TARBALL_URL" | tar -xzf - --strip-components=3 -C "$TARGET_DIR" "spec-${BRANCH}/${TYPE}/template"
+    curl -sL "$TARBALL_URL" | tar -xzf - --strip-components=3 -C "$TARGET_DIR" "spec-${REF}/${TYPE}/template"
 
     # 2. Descargar la especificación técnica SRS y guía pedagógica a docs/
     echo "📄 2/3 Descargando especificación SRS y guía pedagógica a docs/..."
