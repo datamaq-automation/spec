@@ -6,20 +6,7 @@ Inspirado en la filosofía de Robert C. Martin ("Uncle Bob") sobre el desarrollo
 Este archivo ejecuta un análisis estático exhaustivo mediante el Árbol de Sintaxis Abstracta (AST)
 de Python y la librería estándar, sin dependencias externas obligatorias.
 
-Batería de Pruebas ("The Constraint Gauntlet"):
-  1. test_init_files_must_be_empty:
-     - El 100% de los archivos __init__.py en src/ y tests/ deben tener exactamente 0 bytes.
-  2. test_clean_architecture_compliance:
-     - Domain: No importa application, adapters, infrastructure, fastapi ni ORMs/drivers de persistencia.
-     - Application: No importa adapters, infrastructure, fastapi ni ORMs.
-     - Adapters: No importa infrastructure, fastapi/starlette, ORMs ni drivers de base de datos.
-     - Infrastructure (Routers): No importan ORMs directamente (controladores delgados).
-  3. test_no_relative_imports:
-     - Prohíbe terminantemente imports relativos ('from . import' / 'from .. import'). Solo 'from src...'.
-  4. test_all_functions_have_type_annotations:
-     - Exige que todas las funciones y métodos en domain y application especifiquen Type Hints en parámetros y retorno.
-  5. test_no_hardcoded_secrets:
-     - Detecta credenciales, passwords, tokens JWT o connection strings quemadas en código fuente.
+Las pruebas están descritas una por una en la sección 5.2 de srs-spec-backend-fastapi.md.
 
 Uso:
   - Con Pytest:  pytest tests/test_architecture.py -v

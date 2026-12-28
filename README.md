@@ -140,16 +140,16 @@ Este repositorio implementa esa filosofía mediante un pipeline automatizado y d
 
 ---
 
-## 🧪 Backend — Las 6 Baterías del Guantelete (`test_architecture.py`)
+## 🧪 Backend — Las 19 Baterías del Guantelete (`test_architecture.py`)
 
-El archivo [`backend/template/tests/test_architecture.py`](backend/template/tests/test_architecture.py) analiza el Árbol de Sintaxis Abstracta (AST) de todos los archivos en `src/` y `tests/` con **cero dependencias externas**:
+El archivo [`backend/template/tests/test_architecture.py`](backend/template/tests/test_architecture.py) analiza el Árbol de Sintaxis Abstracta (AST) de todos los archivos en `src/` y `tests/` con **cero dependencias externas**. Controla:
 
-1. **`test_init_files_must_be_empty()`:** Comprueba que el 100% de los archivos `__init__.py` tengan exactamente 0 bytes (sin código, docstrings o imports) para prevenir dependencias circulares.
-2. **`test_clean_architecture_compliance()`:** Valida la regla de dependencia de capas (Domain puro, Application desacoplada, Adapters agnósticos, Routers delgados).
-3. **`test_no_relative_imports()`:** Prohíbe imports relativos en `src/` (`from . import ...` o `from .. import ...`), obligando al uso de imports absolutos (`from src...`).
-4. **`test_all_functions_have_type_annotations()`:** Exige que el 100% de las funciones en `src/domain` y `src/application` declaren Type Hints en todos sus parámetros y tipo de retorno.
-5. **`test_no_hardcoded_secrets()`:** Detecta y bloquea contraseñas, tokens JWT, API keys o connection strings quemadas en código fuente.
-6. **`test_relative_path_headers()`:** Exige que todo archivo `.py` en `src/` y `tests/` comience con un docstring o comentario con su ruta relativa exacta (excluyendo `__init__.py` que debe tener 0 bytes).
+- **Capas:** `domain` y `application` con lista permitida de imports y sin acceso a archivos, adapters agnósticos y routers delgados.
+- **Tipos:** parámetros y retornos anotados, sin `Any` ni colecciones sin tipo.
+- **Seguridad:** sin secretos en el código, sin SQL armado con texto, y el entorno leído solo por `Settings`.
+- **Orden:** árbol canónico, `__init__.py` de 0 bytes, imports absolutos y cabecera con la ruta.
+
+La lista completa, con el nombre de cada prueba, está en la sección 5.2 de [`srs-spec-backend-fastapi.md`](backend/srs-spec-backend-fastapi.md).
 
 ### Modos de Ejecución:
 

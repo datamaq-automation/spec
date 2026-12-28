@@ -912,7 +912,7 @@ Ningún otro `.md` va en la raíz.
 6. **Imports Absolutos:**
    * Prohibidos los imports relativos (`from . import ...` o `from .. import ...`). Se exige siempre sintaxis absoluta `from src....`.
 7. **Tipado Estricto Exhaustivo:**
-   * Prohibido el uso de `Any` (`typing.Any`) y de colecciones sin parametrizar (*bare collections* como `list`, `dict`, `set`, `tuple` sin `[...]`), verificado por `test_no_any_and_no_bare_collections`.
+   * Prohibido el uso de `Any` (`typing.Any`) y de colecciones sin parametrizar (*bare collections* como `list`, `dict`, `set`, `tuple` sin `[...]`) en todo `src/`, salvo `Any` en `src/adapters/` con `# any-justified: {motivo}` en la misma línea, verificado por `test_no_any_and_no_bare_collections`.
    * Toda función y método en `domain` y `application` debe especificar tipos de parámetros y retorno explícitos validados por Pyright, incluyendo `__post_init__(self) -> None`.
 8. **Cabecera de Path Relativo (Trazabilidad):**
    * Todo archivo fuente `.py` en `src/` y `tests/` debe comenzar con un docstring o comentario indicando su ruta relativa exacta respecto a la raíz del repositorio (e.g. `"""src/main.py — ..."""` o `"""tests/test_architecture.py — ..."""`). Se excluyen terminantemente los archivos `__init__.py` que deben tener exactamente 0 bytes según la Regla 2.
@@ -981,7 +981,7 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 14. **`test_sin_carpetas_vacias`:** Prohíbe `.gitkeep`, `.keep` y paquetes con solo `__init__.py`, salvo las excepciones declaradas (ver "Carpetas vacías").
 15. **`test_ports_hygiene`:** Exige que `domain/*/ports.py` solo declare `Protocol`/`ABC` (sin `@dataclass`/VOs) y use el sufijo canónico `*Port` (aceptando `*Repository` y `*Gateway` por compatibilidad).
 16. **`test_jinja2_isolation`:** Aplica cuando el proyecto usa Jinja2 o plantillas en FastAPI: exige que `jinja2` solo se importe en `src/infrastructure/plantillas/` y que todo `Environment` o `Template` se cree con `undefined=StrictUndefined`, prohíbe `TemplateResponse`/`Jinja2Templates` y bloquea `<!DOCTYPE`/`<html` literal en `src/` (regla 10).
-17. **`test_no_any_and_no_bare_collections`:** Prohíbe el uso de `Any` y de colecciones sin parametrizar (`list`, `dict`, `set`, `tuple` sin `[...]`) en `src/domain` y `src/application` (regla 7).
+17. **`test_no_any_and_no_bare_collections`:** Prohíbe el uso de `Any` y de colecciones sin parametrizar (`list`, `dict`, `set`, `tuple` sin `[...]`) en todo `src/`. `Any` solo se admite en `src/adapters/`, con el motivo en la misma línea: `# any-justified: {motivo}` (regla 7).
 18. **`test_no_absolute_external_paths_in_tests`:** Prohíbe rutas absolutas de una máquina en `tests/`: las pruebas usan `tmp_path` o rutas relativas a la raíz.
 19. **`test_no_unparseable_files`:** Exige que todo `.py` de `src/` y `tests/` se pueda analizar. Las demás reglas omiten lo que no se puede analizar, así que un archivo con un error de sintaxis pasaría sin revisión.
 
@@ -1041,7 +1041,7 @@ pytest --maxfail=1 --disable-warnings -v
 # 6. JavaScript del sitio (cuando aplique): lint y pruebas con Node; sin Node, este paso falla
 npm ci --prefix scripts/node
 scripts/node/node_modules/.bin/eslint -c scripts/node/eslint.config.mjs static/js
-node --test tests/frontend/js/
+node --test tests/frontend/js/*.test.mjs
 
 # 7. Scripts de shell (cuando aplique); sin shellcheck, este paso falla
 git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck -x -S warning
