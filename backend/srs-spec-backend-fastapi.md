@@ -879,6 +879,8 @@ Ningún otro `.md` va en la raíz.
 * Que ningún archivo de `tmp/` esté en git.
 * Que ningún texto de los catálogos de `data/` aparezca en `docs/`.
 
+Este spec y `docs/guia-andamiaje-proyectos.md`, que copia `init.sh`, están exentos de las reglas de nombre, links, rutas y tamaño: describen la plantilla con ejemplos. El SRS propio (`docs/srs-spec-{proyecto}.md`) las cumple.
+
 ---
 
 ### 4.4. Las Reglas Innegociables de Arquitectura

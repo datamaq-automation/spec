@@ -176,6 +176,7 @@ jobs:
         run: |
           mkdir -p /tmp/ci_test_backend
           ./scripts/init.sh backend /tmp/ci_test_backend
+          cd /tmp/ci_test_backend && pytest -q
 
       - name: Test init.sh on Frontend
         run: |

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tests.docs.test_documentacion import (
+    verify_docs_ubicacion_y_nombres,
     verify_indice_docs_readme,
     verify_limite_400_lineas,
     verify_links_y_anclas,
@@ -96,3 +97,21 @@ def test_links_distingue_rutas_web_de_rutas_de_una_maquina(tmp_path: Path) -> No
 
     _write(tmp_path, "docs/README.md", "[local](/opt/app/docs) y [otra](/etc/hosts)\n")
     assert len(verify_links_y_anclas(tmp_path)) == 2
+
+
+def test_documentos_de_la_plantilla_estan_exentos(tmp_path: Path) -> None:
+    """El spec y la guía que copia init.sh traen ejemplos; un documento del proyecto no se exime."""
+    malo = "[roto](no-existe.md) y `src/no_existe.py`\n" + "línea\n" * 401
+    for nombre in ("srs-spec-backend-fastapi.md", "guia-andamiaje-proyectos.md"):
+        _write(tmp_path, f"docs/{nombre}", malo)
+
+    reglas = (
+        verify_docs_ubicacion_y_nombres,
+        verify_links_y_anclas,
+        verify_rutas_en_backticks,
+        verify_limite_400_lineas,
+    )
+    assert [regla(tmp_path) for regla in reglas] == [[], [], [], []]
+
+    _write(tmp_path, "docs/propio.md", malo)
+    assert [len(regla(tmp_path)) for regla in reglas] == [1, 1, 1, 1]

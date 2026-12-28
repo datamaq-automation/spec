@@ -32,6 +32,10 @@ PREFIJOS_RUTA_MARCADOR = ("{", "*", "<")
 RUTA_DE_MAQUINA = re.compile(
     r"^/(?:home|Users|root|tmp|etc|var|opt|usr|srv|mnt|media|private)(?:/|$)"
 )
+# Los copia init.sh: describen la plantilla con ejemplos, no el proyecto.
+DOCUMENTOS_DE_LA_PLANTILLA = frozenset(
+    {"docs/srs-spec-backend-fastapi.md", "docs/guia-andamiaje-proyectos.md"}
+)
 MAX_LINEAS_DOC = 400
 MIN_LEN_TEXTO_DATA = 30
 
@@ -83,6 +87,8 @@ def verify_docs_ubicacion_y_nombres(root_dir: Path | None = None) -> list[str]:
 
     errors: list[str] = []
     for path in docs_dir.rglob("*.md"):
+        if path.relative_to(root).as_posix() in DOCUMENTOS_DE_LA_PLANTILLA:
+            continue
         rel = path.relative_to(docs_dir)
         parts = rel.parts
         if len(parts) == 1:
@@ -155,6 +161,8 @@ def verify_links_y_anclas(root_dir: Path | None = None) -> list[str]:
 
     for archivo in md_files:
         rel = archivo.relative_to(root).as_posix()
+        if rel in DOCUMENTOS_DE_LA_PLANTILLA:
+            continue
         texto = archivo.read_text(encoding="utf-8")
         if "file:///" in texto:
             errors.append(f"[DOCS LINK] Enlace file:/// prohibido en '{rel}'.")
@@ -199,6 +207,8 @@ def verify_rutas_en_backticks(root_dir: Path | None = None) -> list[str]:
 
     for archivo in candidatos:
         rel = archivo.relative_to(root).as_posix()
+        if rel in DOCUMENTOS_DE_LA_PLANTILLA:
+            continue
         previos = len(errors)
         texto = archivo.read_text(encoding="utf-8")
         for match in BACKTICK_PATH.finditer(texto):
@@ -227,6 +237,8 @@ def verify_limite_400_lineas(root_dir: Path | None = None) -> list[str]:
             continue
         for archivo in base.rglob("*.md"):
             rel = archivo.relative_to(root).as_posix()
+            if rel in DOCUMENTOS_DE_LA_PLANTILLA:
+                continue
             texto = archivo.read_text(encoding="utf-8")
             if "<!-- GENERADO por " in texto:
                 continue
