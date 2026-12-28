@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+
+import pytest
 
 from tests.test_architecture import (
     verify_application_and_adapters_layers,
     verify_arbol_canonico,
     verify_excepciones_validas,
     verify_jinja2_isolation,
+    verify_no_any_and_no_bare_collections,
+    verify_no_unparseable_files,
     verify_ports_hygiene,
     verify_sin_carpetas_vacias,
 )
@@ -18,6 +23,24 @@ def _write(base: Path, rel: str, content: str = "") -> None:
     target = base / rel
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
+
+
+def _write_excepcion(base: Path, regla: str, ruta: str) -> None:
+    """Declara una única excepción en tests/excepciones.py."""
+    _write(
+        base,
+        "tests/excepciones.py",
+        "from dataclasses import dataclass\n"
+        "@dataclass(frozen=True)\n"
+        "class Excepcion:\n"
+        "    regla: str\n"
+        "    ruta: str\n"
+        "    motivo: str\n"
+        "    issue: str\n"
+        "EXCEPCIONES = (\n"
+        f"    Excepcion({regla!r}, {ruta!r}, 'deuda', 'https://github.com/org/repo/issues/1'),\n"
+        ")\n",
+    )
 
 
 def test_regla_5_bloquea_salto_de_capa_en_routers_y_cli(tmp_path: Path) -> None:
@@ -120,3 +143,56 @@ def test_sin_carpetas_vacias_detecta_gitkeep_y_solo_init(tmp_path: Path) -> None
     errors = verify_sin_carpetas_vacias(tmp_path)
     assert any("src/domain/" in e for e in errors)
     assert any(".gitkeep" in e for e in errors)
+
+
+@pytest.mark.parametrize(
+    ("verificar", "regla", "ruta", "malo"),
+    [
+        (
+            verify_ports_hygiene,
+            "test_ports_hygiene",
+            "src/domain/x/ports.py",
+            "class A:\n    pass\n",
+        ),
+        (
+            verify_jinja2_isolation,
+            "test_jinja2_isolation",
+            "src/adapters/x/gateways/a.py",
+            "import jinja2\n",
+        ),
+        (
+            verify_no_any_and_no_bare_collections,
+            "test_no_any_and_no_bare_collections",
+            "src/domain/x/entities.py",
+            "def f(a: list) -> None: ...\n",
+        ),
+    ],
+)
+def test_excepcion_exime_y_caduca_cuando_la_ruta_ya_cumple(
+    tmp_path: Path,
+    verificar: Callable[[Path], list[str]],
+    regla: str,
+    ruta: str,
+    malo: str,
+) -> None:
+    """Regla 9: la excepción exime mientras hay violación y caduca cuando el archivo cumple."""
+    _write(tmp_path, ruta, malo)
+    assert verificar(tmp_path)
+
+    _write_excepcion(tmp_path, regla, ruta)
+    assert verificar(tmp_path) == []
+
+    _write(tmp_path, ruta, "X = 1\n")
+    errors = verificar(tmp_path)
+    assert len(errors) == 1
+    assert "CADUCADA" in errors[0]
+
+
+def test_archivo_con_sintaxis_rota_falla(tmp_path: Path) -> None:
+    """Un archivo que no se puede analizar no pasa por omisión."""
+    _write(tmp_path, "src/domain/x/entities.py", "import pandas\ndef (\n")
+    _write(tmp_path, "tests/unit/test_x.py", "X = 1\n")
+
+    errors = verify_no_unparseable_files(tmp_path)
+    assert len(errors) == 1
+    assert "src/domain/x/entities.py" in errors[0]

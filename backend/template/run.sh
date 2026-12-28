@@ -88,7 +88,7 @@ case "$COMMAND" in
         echo "  dev       : Levanta el servidor FastAPI con reload automático en puerto 8000"
         echo "  start     : Levanta el servidor FastAPI en modo producción"
         echo "  test      : Ejecuta la suite de pruebas unitarias y de arquitectura con pytest"
-        echo "  gauntlet  : Ejecuta las 11 reglas del Guantelete de Restricciones (test_architecture.py)"
+        echo "  gauntlet  : Ejecuta el Guantelete de Restricciones (test_architecture.py)"
         echo "  audit     : Ejecuta auditorías de código muerto y componentes Dios"
         echo "  lint      : Comprueba errores de estilo y formato con ruff"
         echo "  format    : Formatea y corrige automáticamente el código con ruff"

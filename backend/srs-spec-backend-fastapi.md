@@ -939,7 +939,7 @@ Ningún otro `.md` va en la raíz.
 
 Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro de un marco de verificación estricto, automatizado y determinista donde ningún código se fusiona a producción sin superar el 100% de los invariantes formales.
 
-### 5.2. Las 17 Baterías del Guantelete (`tests/test_architecture.py`)
+### 5.2. Las 19 Baterías del Guantelete (`tests/test_architecture.py`)
 1. **`test_no_hardcoded_secrets`:** Detecta y bloquea contraseñas, tokens JWT, API keys o connection strings quemadas en código fuente.
 2. **`test_no_raw_sql_formatting`:** Prohíbe concatenación de strings o f-strings en `text(...)` para mitigar vectores de SQL Injection (OWASP).
 3. **`test_no_os_environ_direct_access`:** Prohíbe el acceso directo a `os.environ` u `os.getenv` fuera de `src/infrastructure/settings/config.py`.
@@ -957,6 +957,8 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 15. **`test_ports_hygiene`:** Exige que `domain/*/ports.py` solo declare `Protocol`/`ABC` (sin `@dataclass`/VOs) y use el sufijo canónico `*Port` (aceptando `*Repository` y `*Gateway` por compatibilidad).
 16. **`test_jinja2_isolation`:** Aplica cuando el proyecto usa Jinja2 o plantillas en FastAPI: exige que `jinja2` solo se importe en `src/infrastructure/plantillas/`, prohíbe `TemplateResponse`/`Jinja2Templates` y bloquea `<!DOCTYPE`/`<html` literal en `src/` (regla 10).
 17. **`test_no_any_and_no_bare_collections`:** Prohíbe el uso de `Any` y de colecciones sin parametrizar (`list`, `dict`, `set`, `tuple` sin `[...]`) en `src/domain` y `src/application` (regla 7).
+18. **`test_no_absolute_external_paths_in_tests`:** Prohíbe rutas absolutas de una máquina en `tests/`: las pruebas usan `tmp_path` o rutas relativas a la raíz.
+19. **`test_no_unparseable_files`:** Exige que todo `.py` de `src/` y `tests/` se pueda analizar. Las demás reglas omiten lo que no se puede analizar, así que un archivo con un error de sintaxis pasaría sin revisión.
 
 ### 5.3. Detección Determinística de Código Muerto y Sobreingeniería (`tests/test_clean_design.py`)
 Complementando el Guantelete y el detector de Componentes Dios, el archivo `tests/test_clean_design.py` analiza el AST local ($0 tokens) para evitar los sesgos de sobreingeniería y código residual típicos de agentes IA:

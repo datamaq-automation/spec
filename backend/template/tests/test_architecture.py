@@ -875,6 +875,21 @@ def _match_exception(
     return False
 
 
+def _descartar_exentos(
+    errors: list[str],
+    desde: int,
+    rel_path: str,
+    exceptions: list[dict[str, str]],
+    used: set[tuple[str, str]],
+) -> None:
+    """Quita los errores de un archivo exento, agregados a partir de `desde`.
+
+    La excepción cuenta como usada solo si había algo que eximir: así caduca cuando la ruta ya cumple.
+    """
+    if len(errors) > desde and _match_exception(rel_path, exceptions, used):
+        del errors[desde:]
+
+
 def _expired_exception_errors(
     exceptions: list[dict[str, str]],
     used: set[tuple[str, str]],
@@ -919,8 +934,7 @@ def verify_ports_hygiene(root_dir: Path | None = None) -> list[str]:
             rel_path = full_path.relative_to(root).as_posix()
             if not (rel_path.endswith("/ports.py") or "/ports/" in rel_path):
                 continue
-            if _match_exception(rel_path, exceptions, used):
-                continue
+            previos = len(errors)
 
             tree = parse_ast_safely(full_path)
             if not tree:
@@ -940,6 +954,8 @@ def verify_ports_hygiene(root_dir: Path | None = None) -> list[str]:
                         f"[PORTS VIOLADO] {rel_path}:{node.lineno} puerto '{node.name}' debe terminar en 'Port', 'Repository' o 'Gateway'."
                     )
 
+            _descartar_exentos(errors, previos, rel_path, exceptions, used)
+
     errors.extend(_expired_exception_errors(exceptions, used))
     return errors
 
@@ -954,55 +970,51 @@ def verify_jinja2_isolation(root_dir: Path | None = None) -> list[str]:
     exceptions, errors = _load_exceptions(root, "test_jinja2_isolation")
     used: set[tuple[str, str]] = set()
     html_pattern = re.compile(r"<!doctype|<html\b", re.IGNORECASE)
-    uses_jinja_or_templating = False
-    pending_template_checks: list[tuple[str, ast.AST]] = []
+    trees: list[tuple[str, ast.AST]] = []
 
     for current_root, _, files in os.walk(src_dir):
         for file in files:
             if not file.endswith(".py") or file == "__init__.py":
                 continue
             full_path = Path(current_root) / file
-            rel_path = full_path.relative_to(root).as_posix()
-            if _match_exception(rel_path, exceptions, used):
-                continue
-
             tree = parse_ast_safely(full_path)
-            if not tree:
-                continue
+            if tree:
+                trees.append((full_path.relative_to(root).as_posix(), tree))
 
-            in_plantillas = rel_path.startswith("src/infrastructure/plantillas/")
-            for module_name, lineno, _ in extract_imports(tree):
-                if module_name == "jinja2" or module_name.startswith("jinja2."):
-                    uses_jinja_or_templating = True
-                    if not in_plantillas:
-                        errors.append(
-                            f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' fuera de src/infrastructure/plantillas/."
-                        )
-                if module_name == "fastapi.templating" or module_name.startswith(
-                    "fastapi.templating."
-                ):
-                    uses_jinja_or_templating = True
+    uses_jinja_or_templating = any(
+        module_name.split(".")[0] == "jinja2" or module_name.startswith("fastapi.templating")
+        for _, tree in trees
+        for module_name, _, _ in extract_imports(tree)
+    )
+
+    for rel_path, tree in trees if uses_jinja_or_templating else ():
+        previos = len(errors)
+        in_plantillas = rel_path.startswith("src/infrastructure/plantillas/")
+        for module_name, lineno, _ in extract_imports(tree):
+            if module_name.split(".")[0] == "jinja2" and not in_plantillas:
+                errors.append(
+                    f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' fuera de src/infrastructure/plantillas/."
+                )
+            if module_name.startswith("fastapi.templating"):
+                errors.append(
+                    f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' (prohibido por regla 10)."
+                )
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id in (
+                "Jinja2Templates",
+                "TemplateResponse",
+            ):
+                errors.append(
+                    f"[JINJA2 VIOLADO] {rel_path}:{node.lineno} usa '{node.id}' (prohibido por regla 10)."
+                )
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                if html_pattern.search(node.value):
                     errors.append(
-                        f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' (prohibido por regla 10)."
+                        f"[HTML LITERAL VIOLADO] {rel_path}:{node.lineno} contiene '<!DOCTYPE' o '<html' en string literal."
                     )
 
-            pending_template_checks.append((rel_path, tree))
-
-    if uses_jinja_or_templating:
-        for rel_path, tree in pending_template_checks:
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Name) and node.id in (
-                    "Jinja2Templates",
-                    "TemplateResponse",
-                ):
-                    errors.append(
-                        f"[JINJA2 VIOLADO] {rel_path}:{node.lineno} usa '{node.id}' (prohibido por regla 10)."
-                    )
-                elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                    if html_pattern.search(node.value):
-                        errors.append(
-                            f"[HTML LITERAL VIOLADO] {rel_path}:{node.lineno} contiene '<!DOCTYPE' o '<html' en string literal."
-                        )
+        _descartar_exentos(errors, previos, rel_path, exceptions, used)
 
     errors.extend(_expired_exception_errors(exceptions, used))
     return errors
@@ -1207,8 +1219,7 @@ def verify_no_any_and_no_bare_collections(root_dir: Path | None = None) -> list[
                 continue
             full_path = Path(current_root) / file
             rel_path = full_path.relative_to(root).as_posix()
-            if _match_exception(rel_path, exceptions, used):
-                continue
+            previos = len(errors)
 
             tree = parse_ast_safely(full_path)
             if not tree:
@@ -1237,6 +1248,8 @@ def verify_no_any_and_no_bare_collections(root_dir: Path | None = None) -> list[
                         _check_annotation_node(node.returns, rel_path, lines, in_adapters, errors)
                 elif isinstance(node, ast.AnnAssign):
                     _check_annotation_node(node.annotation, rel_path, lines, in_adapters, errors)
+
+            _descartar_exentos(errors, previos, rel_path, exceptions, used)
 
     errors.extend(_expired_exception_errors(exceptions, used))
     return errors
@@ -1275,6 +1288,19 @@ def verify_no_absolute_external_paths_in_tests(root_dir: Path | None = None) -> 
                         )
 
     errors.extend(_expired_exception_errors(exceptions, used))
+    return errors
+
+
+def verify_no_unparseable_files(root_dir: Path | None = None) -> list[str]:
+    """Las demás reglas omiten lo que no se puede analizar: acá, un archivo así es un error."""
+    root = root_dir or find_project_root()
+    errors: list[str] = []
+    for base_name in ("src", "tests"):
+        for path in sorted((root / base_name).rglob("*.py")):
+            if parse_ast_safely(path) is None:
+                errors.append(
+                    f"[ARCHIVO ILEGIBLE] '{path.relative_to(root).as_posix()}' no es Python válido: ninguna regla lo revisó."
+                )
     return errors
 
 
@@ -1327,6 +1353,14 @@ def test_no_any_and_no_bare_collections():
     assert not errors, (
         f"\n❌ Se detectaron {len(errors)} usos de Any o colecciones sin tipo:\n\n"
         + "\n".join(f"  • {err}" for err in errors)
+    )
+
+
+def test_no_unparseable_files():
+    """Todo .py de src/ y tests/ se puede analizar."""
+    errors = verify_no_unparseable_files()
+    assert not errors, f"\n❌ Se detectaron {len(errors)} archivos ilegibles:\n\n" + "\n".join(
+        f"  • {err}" for err in errors
     )
 
 
@@ -1393,6 +1427,7 @@ def main() -> None:
             "18. Portabilidad: Sin rutas absolutas externas en tests/",
             verify_no_absolute_external_paths_in_tests(),
         ),
+        ("19. Sin archivos que no se puedan analizar", verify_no_unparseable_files()),
     ]
 
     total_errors: list[str] = []
