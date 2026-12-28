@@ -861,7 +861,8 @@ Ningún otro `.md` va en la raíz.
 
 1. **Regla de Dependencia de Capas (Validada por AST):**
    * `domain` nunca importa de capas externas (`application`, `adapters`, `infrastructure`) ni de librerías externas: solo se permiten módulos de la biblioteca estándar (**stdlib**) e imports internos `src.domain.*` (**allowlist estricta**, en reemplazo de listas negras parciales).
-   * `application` solo depende de `domain` y `pydantic`.
+   * `application` solo depende de la **stdlib**, `pydantic` y `domain` (**allowlist estricta**): ni `yaml`, ni `markdown`, ni clientes HTTP.
+   * Ni `domain` ni `application` leen o escriben archivos (`open()`, `read_text()`): lo hace un gateway a través de un puerto (regla 3).
    * `adapters` depende de `application` y `domain` (nunca de `infrastructure` ni de FastAPI/ORM).
    * `infrastructure` aísla frameworks, bases de datos y librerías externas (admitiendo perfiles `fastapi/`, `cli/` o drivers técnicos `infrastructure/{tech}/` como `mqtt/` o `subprocess_runner/`).
 2. **Archivos `__init__.py` de 0 Bytes:**
@@ -943,8 +944,8 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 1. **`test_no_hardcoded_secrets`:** Detecta y bloquea contraseñas, tokens JWT, API keys o connection strings quemadas en código fuente.
 2. **`test_no_raw_sql_formatting`:** Prohíbe concatenación de strings o f-strings en `text(...)` para mitigar vectores de SQL Injection (OWASP).
 3. **`test_no_os_environ_direct_access`:** Prohíbe el acceso directo a `os.environ` u `os.getenv` fuera de `src/infrastructure/settings/config.py`.
-4. **`test_domain_isolation`:** Garantiza que el Core de Dominio (`src/domain`) sea 100% puro mediante **allowlist estricta**: solo puede importar módulos de `stdlib` e imports internos `src.domain.*` (reemplaza el enfoque de blocklist).
-5. **`test_application_and_adapters_layers`:** Valida la regla de dependencia de capas (Application desacoplada y Thin Controllers sin acceso a ORMs ni saltos de capa). En `src/adapters` prohíbe importar `fastapi`, `starlette`, `src.infrastructure`, `src.main`, ORMs (`sqlalchemy`, `sqlmodel`, `tortoise`) y drivers de base de datos (`pymysql`, `psycopg`, `psycopg2`, `asyncpg`), y en `src/infrastructure/fastapi/routers/` y `src/infrastructure/cli/` prohíbe importar `src.domain.*.services` directamente (deben entrar por `application/use_cases/` o `adapters/controllers/`).
+4. **`test_domain_isolation`:** Garantiza que el Core de Dominio (`src/domain`) sea 100% puro mediante **allowlist estricta**: solo puede importar módulos de `stdlib` e imports internos `src.domain.*` (reemplaza el enfoque de blocklist). Tampoco puede leer o escribir archivos.
+5. **`test_application_and_adapters_layers`:** Valida la regla de dependencia de capas (Application desacoplada y Thin Controllers sin acceso a ORMs ni saltos de capa). En `src/application` aplica una **allowlist estricta** (stdlib, `pydantic`, `src.domain` y `src.application`) y prohíbe leer o escribir archivos. En `src/adapters` prohíbe importar `fastapi`, `starlette`, `src.infrastructure`, `src.main`, ORMs (`sqlalchemy`, `sqlmodel`, `tortoise`) y drivers de base de datos (`pymysql`, `psycopg`, `psycopg2`, `asyncpg`), y en `src/infrastructure/fastapi/routers/` y `src/infrastructure/cli/` prohíbe importar `src.domain.*.services` directamente (deben entrar por `application/use_cases/` o `adapters/controllers/`).
 6. **`test_function_return_types`:** Exige que el 100% de las funciones y métodos en `src/domain` y `src/application` declaren tipo de retorno explícito (`-> Type`), incluyendo `__post_init__(self) -> None`.
 7. **`test_function_arg_types`:** Exige que todos los parámetros de funciones en `domain` y `application` declaren Type Annotations.
 8. **`test_init_files_must_be_empty`:** Comprueba que todos los `__init__.py` en `src/` y `tests/` tengan exactamente 0 bytes (sin código, docstrings ni imports).

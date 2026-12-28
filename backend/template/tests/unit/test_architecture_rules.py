@@ -10,6 +10,7 @@ import pytest
 from tests.test_architecture import (
     verify_application_and_adapters_layers,
     verify_arbol_canonico,
+    verify_domain_isolation,
     verify_excepciones_validas,
     verify_jinja2_isolation,
     verify_no_any_and_no_bare_collections,
@@ -196,3 +197,63 @@ def test_archivo_con_sintaxis_rota_falla(tmp_path: Path) -> None:
     errors = verify_no_unparseable_files(tmp_path)
     assert len(errors) == 1
     assert "src/domain/x/entities.py" in errors[0]
+
+
+@pytest.mark.parametrize(
+    "codigo",
+    [
+        "import yaml\n",
+        "import markdown\n",
+        "from httpx import Client\n",
+        "from src import infrastructure\n",
+        "from src.infrastructure.settings.config import get_settings\n",
+        "def f(r: str) -> str:\n    return open(r).read()\n",
+        "from pathlib import Path\ndef f(r: Path) -> str:\n    return r.read_text()\n",
+    ],
+)
+def test_application_rechaza_librerias_y_archivos(tmp_path: Path, codigo: str) -> None:
+    """application solo usa stdlib, pydantic y domain, y no lee ni escribe archivos (reglas 1 y 3)."""
+    _write(tmp_path, "src/application/x/use_cases/a.py", codigo)
+    assert len(verify_application_and_adapters_layers(tmp_path)) == 1
+
+
+def test_application_acepta_sus_dependencias(tmp_path: Path) -> None:
+    """stdlib, pydantic, domain y la propia application están permitidos."""
+    _write(
+        tmp_path,
+        "src/application/x/use_cases/a.py",
+        "import logging\n"
+        "from pydantic import BaseModel\n"
+        "from src.domain.x.ports import XPort\n"
+        "from src.application.x.dtos import XDto\n",
+    )
+    assert verify_application_and_adapters_layers(tmp_path) == []
+
+
+def test_domain_rechaza_archivos(tmp_path: Path) -> None:
+    """El dominio recibe los datos ya cargados: no abre archivos."""
+    _write(
+        tmp_path, "src/domain/x/services.py", "def f(r: str) -> str:\n    return open(r).read()\n"
+    )
+    assert len(verify_domain_isolation(tmp_path)) == 1
+
+
+def test_regla_5_no_se_esquiva_importando_el_paquete(tmp_path: Path) -> None:
+    """`from src.domain.x import services` es el mismo salto de capa que importar el módulo."""
+    _write(
+        tmp_path, "src/infrastructure/fastapi/routers/a.py", "from src.domain.x import services\n"
+    )
+    _write(tmp_path, "src/adapters/x/gateways/a.py", "from src import infrastructure\n")
+    errors = verify_application_and_adapters_layers(tmp_path)
+    assert len(errors) == 2
+
+
+def test_capas_admiten_excepcion_declarada(tmp_path: Path) -> None:
+    """Un proyecto existente puede declarar la deuda de una capa mientras la corrige."""
+    ruta = "src/application/x/use_cases/a.py"
+    _write(tmp_path, ruta, "import yaml\n")
+    _write_excepcion(tmp_path, "test_application_and_adapters_layers", ruta)
+    assert verify_application_and_adapters_layers(tmp_path) == []
+
+    _write(tmp_path, ruta, "import json\n")
+    assert any("CADUCADA" in e for e in verify_application_and_adapters_layers(tmp_path))

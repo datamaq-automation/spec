@@ -120,6 +120,22 @@ def verify_init_files_empty(root_dir: Path | None = None) -> list[str]:
 # ==============================================================================
 
 
+_METODOS_DE_ARCHIVO = frozenset({"read_text", "write_text", "read_bytes", "write_bytes"})
+
+
+def _accesos_a_archivos(tree: ast.AST) -> list[tuple[str, int]]:
+    """Llamadas que leen o escriben archivos: open() y los métodos de Path."""
+    accesos: list[tuple[str, int]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if isinstance(node.func, ast.Name) and node.func.id == "open":
+            accesos.append(("open()", node.lineno))
+        elif isinstance(node.func, ast.Attribute) and node.func.attr in _METODOS_DE_ARCHIVO:
+            accesos.append((f"{node.func.attr}()", node.lineno))
+    return accesos
+
+
 def _is_domain_import_allowed(module_name: str, level: int, pkg_parts: tuple[str, ...]) -> bool:
     """Valida si un import en src/domain pertenece a stdlib o a src.domain."""
     if level > 0:
@@ -142,10 +158,11 @@ def verify_domain_isolation(root_dir: Path | None = None) -> list[str]:
     root = root_dir or find_project_root()
     src_dir = root / "src"
     domain_dir = src_dir / "domain"
-    errors: list[str] = []
-
     if not domain_dir.exists():
         return []
+
+    exceptions, errors = _load_exceptions(root, "test_domain_isolation")
+    used: set[tuple[str, str]] = set()
 
     for current_root, _, files in os.walk(domain_dir):
         for file in files:
@@ -159,6 +176,7 @@ def verify_domain_isolation(root_dir: Path | None = None) -> list[str]:
             if not tree:
                 continue
 
+            previos = len(errors)
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
@@ -175,6 +193,13 @@ def verify_domain_isolation(root_dir: Path | None = None) -> list[str]:
                             f"[DOMINIO VIOLADO] {rel_path}:{node.lineno} importa módulo prohibido '{display_mod}'."
                         )
 
+            for acceso, lineno in _accesos_a_archivos(tree):
+                errors.append(
+                    f"[DOMINIO VIOLADO] {rel_path}:{lineno} usa {acceso}: los datos llegan ya cargados por un puerto."
+                )
+            _descartar_exentos(errors, previos, rel_path, exceptions, used)
+
+    errors.extend(_expired_exception_errors(exceptions, used))
     return errors
 
 
@@ -183,95 +208,105 @@ def verify_domain_isolation(root_dir: Path | None = None) -> list[str]:
 # ==============================================================================
 
 
+_ADAPTERS_PROHIBIDOS = (
+    "fastapi",
+    "starlette",
+    "sqlalchemy",
+    "sqlmodel",
+    "tortoise",
+    "pymysql",
+    "psycopg",
+    "psycopg2",
+    "asyncpg",
+    "src.infrastructure",
+    "src.main",
+)
+
+
+def _pertenece(module_name: str, paquetes: tuple[str, ...]) -> bool:
+    """True si el módulo es uno de los paquetes o está dentro de alguno."""
+    return any(module_name == pkg or module_name.startswith(f"{pkg}.") for pkg in paquetes)
+
+
+def _is_application_import_allowed(module_name: str) -> bool:
+    """application solo usa stdlib, pydantic, src.domain y src.application."""
+    return module_name.split(".")[0] in sys.stdlib_module_names or _pertenece(
+        module_name, ("pydantic", "src.domain", "src.application")
+    )
+
+
+def _imports_absolutos(tree: ast.AST) -> list[tuple[str, int]]:
+    """Módulos importados. `from src.x import y` cuenta como `src.x.y`: `y` puede ser un módulo.
+
+    Los imports relativos los rechaza test_no_relative_imports.
+    """
+    imports: list[tuple[str, int]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imports.extend((alias.name, node.lineno) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            if node.module.split(".")[0] == "src":
+                imports.extend((f"{node.module}.{alias.name}", node.lineno) for alias in node.names)
+            else:
+                imports.append((node.module, node.lineno))
+    return imports
+
+
+def _errores_de_capa(rel_path: str, tree: ast.AST) -> list[str]:
+    """Violaciones de la regla de dependencia en un archivo de application, adapters o las entradas."""
+    errors: list[str] = []
+    imports = _imports_absolutos(tree)
+
+    if rel_path.startswith("src/application/"):
+        for module_name, lineno in imports:
+            if not _is_application_import_allowed(module_name):
+                errors.append(
+                    f"[APLICACIÓN VIOLADA] {rel_path}:{lineno} importa módulo prohibido '{module_name}' (solo stdlib, pydantic y src.domain)."
+                )
+        for acceso, lineno in _accesos_a_archivos(tree):
+            errors.append(
+                f"[APLICACIÓN VIOLADA] {rel_path}:{lineno} usa {acceso}: los archivos los lee un gateway de adapters/ a través de un puerto."
+            )
+    elif rel_path.startswith("src/adapters/"):
+        for module_name, lineno in imports:
+            if _pertenece(module_name, _ADAPTERS_PROHIBIDOS):
+                errors.append(
+                    f"[ADAPTADORES VIOLADO] {rel_path}:{lineno} importa módulo prohibido '{module_name}'."
+                )
+    elif rel_path.startswith(("src/infrastructure/fastapi/rout", "src/infrastructure/cli/")):
+        is_router = rel_path.startswith("src/infrastructure/fastapi/")
+        for module_name, lineno in imports:
+            if is_router and _pertenece(module_name, ("sqlalchemy", "sqlmodel")):
+                errors.append(
+                    f"[THIN CONTROLLER VIOLADO] {rel_path}:{lineno} importa '{module_name}' directamente (debe delegar en use cases)."
+                )
+            if re.match(r"^src\.domain\.[^.]+\.services(\.|$)", module_name):
+                errors.append(
+                    f"[SALTO DE CAPA VIOLADO] {rel_path}:{lineno} importa '{module_name}' directamente (debe delegar en application/use_cases o adapters/controllers)."
+                )
+    return errors
+
+
 def verify_application_and_adapters_layers(root_dir: Path | None = None) -> list[str]:
     """Verifica dependencias en application, adapters y que controllers no importen ORM directo."""
     root = root_dir or find_project_root()
     src_dir = root / "src"
-    errors: list[str] = []
-
     if not src_dir.exists():
         return []
 
-    application_forbidden = (
-        "fastapi",
-        "starlette",
-        "sqlalchemy",
-        "sqlmodel",
-        "tortoise",
-        "pymysql",
-        "psycopg",
-        "psycopg2",
-        "asyncpg",
-        "paho",
-        "aiokafka",
-        "kafka",
-        "redis",
-        "src.adapters",
-        "src.infrastructure",
-        "src.main",
-    )
+    exceptions, errors = _load_exceptions(root, "test_application_and_adapters_layers")
+    used: set[tuple[str, str]] = set()
 
-    adapters_forbidden = (
-        "fastapi",
-        "starlette",
-        "sqlalchemy",
-        "sqlmodel",
-        "tortoise",
-        "pymysql",
-        "psycopg",
-        "psycopg2",
-        "asyncpg",
-        "src.infrastructure",
-        "src.main",
-    )
+    for full_path in sorted(src_dir.rglob("*.py")):
+        tree = parse_ast_safely(full_path)
+        if not tree:
+            continue
+        rel_path = full_path.relative_to(root).as_posix()
+        previos = len(errors)
+        errors.extend(_errores_de_capa(rel_path, tree))
+        _descartar_exentos(errors, previos, rel_path, exceptions, used)
 
-    for current_root, _, files in os.walk(src_dir):
-        for file in files:
-            if not file.endswith(".py") or file == "__init__.py":
-                continue
-
-            full_path = Path(current_root) / file
-            rel_path = full_path.relative_to(root).as_posix()
-            tree = parse_ast_safely(full_path)
-            if not tree:
-                continue
-
-            imports = extract_imports(tree)
-            for module_name, lineno, _ in imports:
-                if "src/application" in rel_path and any(
-                    module_name.startswith(pkg) for pkg in application_forbidden
-                ):
-                    errors.append(
-                        f"[APLICACIÓN VIOLADA] {rel_path}:{lineno} importa módulo prohibido '{module_name}'."
-                    )
-
-                elif "src/adapters" in rel_path and any(
-                    module_name.startswith(pkg) for pkg in adapters_forbidden
-                ):
-                    errors.append(
-                        f"[ADAPTADORES VIOLADO] {rel_path}:{lineno} importa módulo prohibido '{module_name}'."
-                    )
-
-                elif (
-                    "src/infrastructure/fastapi/routers" in rel_path
-                    or "src/infrastructure/fastapi/routes" in rel_path
-                    or "src/infrastructure/cli" in rel_path
-                ):
-                    is_router = (
-                        "src/infrastructure/fastapi/routers" in rel_path
-                        or "src/infrastructure/fastapi/routes" in rel_path
-                    )
-                    if is_router and any(
-                        module_name.startswith(pkg) for pkg in ("sqlalchemy", "sqlmodel")
-                    ):
-                        errors.append(
-                            f"[THIN CONTROLLER VIOLADO] {rel_path}:{lineno} importa '{module_name}' directamente (debe delegar en use cases)."
-                        )
-                    if re.match(r"^src\.domain\.[^.]+\.services(\.|$)", module_name):
-                        errors.append(
-                            f"[SALTO DE CAPA VIOLADO] {rel_path}:{lineno} importa '{module_name}' directamente (debe delegar en application/use_cases o adapters/controllers)."
-                        )
-
+    errors.extend(_expired_exception_errors(exceptions, used))
     return errors
 
 
