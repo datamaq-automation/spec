@@ -791,6 +791,7 @@ set -euo pipefail
 **Verificación:**
 * **shellcheck es obligatorio:** `shellcheck -x -S warning` sobre todo lo que listan `git ls-files '*.sh' '.githooks/*'`, nunca sobre una lista escrita a mano. Si shellcheck no está instalado, el CI falla. Cada `# shellcheck disable=` lleva en la línea anterior un comentario con el motivo.
 * **`tests/scripts/test_convenciones.py` (pytest)** recorre los mismos archivos y verifica:
+  * Que shellcheck pase con esas mismas opciones; sin shellcheck instalado, la prueba falla.
   * El encabezado y el modo estricto.
   * Que las bibliotecas no tengan `set` ni `exit`.
   * Los nombres y la ubicación.

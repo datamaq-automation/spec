@@ -65,8 +65,9 @@ def _scripts_en_repo(root: Path) -> list[Path]:
     return sorted(set(found))
 
 
-def _errores_de_script(script: Path, rel: str, shellcheck_bin: str | None) -> list[str]:
+def _errores_de_script(root: Path, script: Path, shellcheck_bin: str | None) -> list[str]:
     """Convenciones que incumple un script."""
+    rel = script.relative_to(root).as_posix()
     errors: list[str] = []
     if rel.startswith(UBICACIONES_PROHIBIDAS):
         errors.append(f"[SCRIPT UBICACIÓN] '{rel}' no puede vivir en tmp/, data/ ni tests/.")
@@ -124,10 +125,15 @@ def _errores_de_script(script: Path, rel: str, shellcheck_bin: str | None) -> li
 
     if shellcheck_bin is not None:
         sc = subprocess.run(
-            [shellcheck_bin, str(script)], capture_output=True, text=True, check=False
+            [shellcheck_bin, "-x", "-S", "warning", rel],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         if sc.returncode != 0:
             errors.append(f"[SHELLCHECK] '{rel}' falló shellcheck:\n{sc.stdout.strip()}")
+
     return errors
 
 
@@ -138,10 +144,14 @@ def verify_convenciones_scripts_shell(root_dir: Path | None = None) -> list[str]
     used: set[tuple[str, str]] = set()
     shellcheck_bin = shutil.which("shellcheck")
 
-    for script in _scripts_en_repo(root):
+    scripts = _scripts_en_repo(root)
+    if scripts and shellcheck_bin is None:
+        errors.append("[SHELLCHECK] Hay scripts de shell pero 'shellcheck' no está instalado.")
+
+    for script in scripts:
         rel = script.relative_to(root).as_posix()
         previos = len(errors)
-        errors.extend(_errores_de_script(script, rel, shellcheck_bin))
+        errors.extend(_errores_de_script(root, script, shellcheck_bin))
         _descartar_exentos(errors, previos, rel, exceptions, used)
 
     errors.extend(_expired_exception_errors(exceptions, used))
