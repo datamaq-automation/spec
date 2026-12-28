@@ -435,7 +435,13 @@ def verify_function_arg_types(root_dir: Path | None = None) -> list[str]:
                         ):
                             continue
 
-                        for arg in node.args.args:
+                        opcionales = (node.args.vararg, node.args.kwarg)
+                        for arg in (
+                            *node.args.posonlyargs,
+                            *node.args.args,
+                            *node.args.kwonlyargs,
+                            *(arg for arg in opcionales if arg is not None),
+                        ):
                             if arg.arg in ("self", "cls"):
                                 continue
                             if arg.annotation is None:
@@ -554,48 +560,63 @@ def verify_no_hardcoded_secrets(root_dir: Path | None = None) -> list[str]:
 # ==============================================================================
 
 
+def _nombres_de_text(tree: ast.AST) -> set[str]:
+    """Formas de llamar a text() de SQLAlchemy en un archivo: 'text', un alias o 'sa.text'."""
+    nombres = {"text"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "sqlalchemy":
+            nombres.update(
+                alias.asname or alias.name for alias in node.names if alias.name == "text"
+            )
+        elif isinstance(node, ast.Import):
+            nombres.update(
+                f"{alias.asname or alias.name}.text"
+                for alias in node.names
+                if alias.name.split(".")[0] == "sqlalchemy"
+            )
+    return nombres
+
+
+def _forma_de_armado(expr: ast.expr) -> str | None:
+    """Cómo se arma un texto con valores variables, o None si es un literal."""
+    if isinstance(expr, ast.JoinedStr):
+        return "f-string"
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Mod):
+        return "operador '%'"
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+        partes = [n for n in ast.walk(expr) if isinstance(n, ast.expr) and n is not expr]
+        if any(not isinstance(p, (ast.Constant, ast.BinOp)) for p in partes):
+            return "concatenación"
+    if (
+        isinstance(expr, ast.Call)
+        and isinstance(expr.func, ast.Attribute)
+        and expr.func.attr == "format"
+    ):
+        return ".format()"
+    return None
+
+
 def verify_no_raw_sql_formatting(root_dir: Path | None = None) -> list[str]:
-    """Detecta concatenación o formateo de strings en sentencias SQL crudas (text() o .execute())."""
+    """Detecta SQL armado con f-string, '%', '+' o .format() dentro de text()."""
     root = root_dir or find_project_root()
-    src_dir = root / "src"
     errors: list[str] = []
 
-    if not src_dir.exists():
-        return []
-
-    for current_root, _, files in os.walk(src_dir):
-        for file in files:
-            if not file.endswith(".py"):
+    for full_path in sorted((root / "src").rglob("*.py")):
+        tree = parse_ast_safely(full_path)
+        if not tree:
+            continue
+        rel_path = full_path.relative_to(root).as_posix()
+        nombres = _nombres_de_text(tree)
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and node.args):
                 continue
-
-            full_path = Path(current_root) / file
-            rel_path = full_path.relative_to(root).as_posix()
-            tree = parse_ast_safely(full_path)
-            if not tree:
+            if not isinstance(node.func, (ast.Name, ast.Attribute)):
                 continue
-
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call):
-                    # Detectar text(f"...") o text("..." % var) o text("...".format(...))
-                    is_text_call = isinstance(node.func, ast.Name) and node.func.id == "text"
-                    if is_text_call and node.args:
-                        first_arg = node.args[0]
-                        if isinstance(first_arg, ast.JoinedStr):
-                            errors.append(
-                                f"[SEGURIDAD SQL] {rel_path}:{node.lineno}: Uso de f-string dentro de text(...). Riesgo de inyección SQL (OWASP). Utilice bind parameters estructurados (:param)."
-                            )
-                        elif isinstance(first_arg, ast.BinOp) and isinstance(first_arg.op, ast.Mod):
-                            errors.append(
-                                f"[SEGURIDAD SQL] {rel_path}:{node.lineno}: Uso de operador '%' dentro de text(...). Riesgo de inyección SQL (OWASP). Utilice bind parameters estructurados (:param)."
-                            )
-                        elif (
-                            isinstance(first_arg, ast.Call)
-                            and isinstance(first_arg.func, ast.Attribute)
-                            and first_arg.func.attr == "format"
-                        ):
-                            errors.append(
-                                f"[SEGURIDAD SQL] {rel_path}:{node.lineno}: Uso de .format() dentro de text(...). Riesgo de inyección SQL (OWASP). Utilice bind parameters estructurados (:param)."
-                            )
+            forma = _forma_de_armado(node.args[0])
+            if forma and ast.unparse(node.func) in nombres:
+                errors.append(
+                    f"[SEGURIDAD SQL] {rel_path}:{node.lineno}: Uso de {forma} dentro de text(...). Riesgo de inyección SQL (OWASP). Utilice bind parameters estructurados (:param)."
+                )
 
     return errors
 

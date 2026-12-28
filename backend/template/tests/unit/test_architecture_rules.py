@@ -12,9 +12,11 @@ from tests.test_architecture import (
     verify_arbol_canonico,
     verify_domain_isolation,
     verify_excepciones_validas,
+    verify_function_arg_types,
     verify_jinja2_isolation,
     verify_no_any_and_no_bare_collections,
     verify_no_os_environ_direct_access,
+    verify_no_raw_sql_formatting,
     verify_no_unparseable_files,
     verify_ports_hygiene,
     verify_sin_carpetas_vacias,
@@ -329,3 +331,41 @@ def test_jinja2_detecta_template_response_como_metodo(tmp_path: Path) -> None:
         "def f(p: object) -> object:\n    return p.TemplateResponse('a.html')\n",
     )
     assert any("web.py" in e for e in verify_jinja2_isolation(tmp_path))
+
+
+def test_parametros_por_nombre_y_variables_llevan_tipo(tmp_path: Path) -> None:
+    """La regla 7 alcanza a todos los parámetros, no solo a los posicionales."""
+    _write(
+        tmp_path,
+        "src/domain/x/services.py",
+        "def f(a, /, b, *args, c, **kwargs) -> None: ...\n"
+        "def g(a: int, /, *args: int, c: int, **kwargs: int) -> None: ...\n",
+    )
+    assert len(verify_function_arg_types(tmp_path)) == 5
+
+
+@pytest.mark.parametrize(
+    "codigo",
+    [
+        "from sqlalchemy import text\nQ = text(f'select {a}')\n",
+        "from sqlalchemy import text\nQ = text('select ' + a)\n",
+        "from sqlalchemy import text as t\nQ = t('select %s' % a)\n",
+        "import sqlalchemy as sa\nQ = sa.text('select {}'.format(a))\n",
+    ],
+)
+def test_sql_armado_con_texto_se_detecta(tmp_path: Path, codigo: str) -> None:
+    """Cualquier forma de llamar a text() con SQL armado es una violación."""
+    _write(tmp_path, "src/infrastructure/x/a.py", codigo)
+    assert len(verify_no_raw_sql_formatting(tmp_path)) == 1
+
+
+def test_sql_con_parametros_o_partido_en_literales_pasa(tmp_path: Path) -> None:
+    """Los parámetros enlazados y los literales partidos en líneas son seguros."""
+    _write(
+        tmp_path,
+        "src/infrastructure/x/a.py",
+        "from sqlalchemy import text\n"
+        "A = text('select :a').bindparams(a=1)\n"
+        "B = text('select a ' + 'from b')\n",
+    )
+    assert verify_no_raw_sql_formatting(tmp_path) == []

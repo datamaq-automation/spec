@@ -942,12 +942,12 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 
 ### 5.2. Las 19 Baterías del Guantelete (`tests/test_architecture.py`)
 1. **`test_no_hardcoded_secrets`:** Detecta y bloquea contraseñas, tokens JWT, API keys o connection strings quemadas en código fuente.
-2. **`test_no_raw_sql_formatting`:** Prohíbe concatenación de strings o f-strings en `text(...)` para mitigar vectores de SQL Injection (OWASP).
+2. **`test_no_raw_sql_formatting`:** Prohíbe f-strings, concatenación, `%` y `.format()` en `text(...)`, también como `sa.text(...)` o con alias, para mitigar vectores de SQL Injection (OWASP).
 3. **`test_no_os_environ_direct_access`:** Prohíbe el acceso directo a `os.environ` u `os.getenv` en todo `src/`, también con alias o con `from os import getenv`. En `src/infrastructure/settings/config.py` el entorno entra por los campos de `Settings(BaseSettings)`, que validan tipo y presencia.
 4. **`test_domain_isolation`:** Garantiza que el Core de Dominio (`src/domain`) sea 100% puro mediante **allowlist estricta**: solo puede importar módulos de `stdlib` e imports internos `src.domain.*` (reemplaza el enfoque de blocklist). Tampoco puede leer o escribir archivos.
 5. **`test_application_and_adapters_layers`:** Valida la regla de dependencia de capas (Application desacoplada y Thin Controllers sin acceso a ORMs ni saltos de capa). En `src/application` aplica una **allowlist estricta** (stdlib, `pydantic`, `src.domain` y `src.application`) y prohíbe leer o escribir archivos. En `src/adapters` prohíbe importar `fastapi`, `starlette`, `src.infrastructure`, `src.main`, ORMs (`sqlalchemy`, `sqlmodel`, `tortoise`) y drivers de base de datos (`pymysql`, `psycopg`, `psycopg2`, `asyncpg`), y en `src/infrastructure/fastapi/routers/` y `src/infrastructure/cli/` prohíbe importar `src.domain.*.services` directamente (deben entrar por `application/use_cases/` o `adapters/controllers/`).
 6. **`test_function_return_types`:** Exige que el 100% de las funciones y métodos en `src/domain` y `src/application` declaren tipo de retorno explícito (`-> Type`), incluyendo `__post_init__(self) -> None`.
-7. **`test_function_arg_types`:** Exige que todos los parámetros de funciones en `domain` y `application` declaren Type Annotations.
+7. **`test_function_arg_types`:** Exige que todos los parámetros de funciones en `domain` y `application` declaren Type Annotations, incluidos los de solo nombre, `*args` y `**kwargs`.
 8. **`test_init_files_must_be_empty`:** Comprueba que todos los `__init__.py` en `src/` y `tests/` tengan exactamente 0 bytes (sin código, docstrings ni imports).
 9. **`test_no_relative_imports`:** Prohíbe imports relativos en `src/` (`from . import ...` o `from .. import ...`), obligando al uso de imports absolutos (`from src...`).
 10. **`test_no_unstructured_prints`:** Prohíbe llamadas a `print()` en código de producción (`src/`), exigiendo logging formal.
