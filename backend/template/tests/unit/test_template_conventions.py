@@ -146,3 +146,33 @@ def test_clean_design_sigue_from_paquete_import_modulo(tmp_path: Path) -> None:
         if issue["code"] == "UNREACHABLE_FILE"
     }
     assert inalcanzables == {"src/domain/demo/huerfano.py"}
+
+
+def test_clean_design_no_da_por_huerfano_lo_que_usa_un_decorador(tmp_path: Path) -> None:
+    """Un decorador que registra la función la usa; @staticmethod y similares no."""
+    archivo = tmp_path / "src" / "domain" / "demo" / "entities.py"
+    archivo.parent.mkdir(parents=True)
+    archivo.write_text(
+        "class Item(BaseModel):\n"
+        "    @field_validator('x')\n"
+        "    @classmethod\n"
+        "    def _validar(cls, v: int) -> int:\n"
+        "        return v + 1\n\n"
+        "    @staticmethod\n"
+        "    def _muerto() -> int:\n"
+        "        return 1\n\n\n"
+        "@event.listens_for(Item, 'load')\n"
+        "def _al_cargar(item: Item) -> None:\n"
+        "    item.x = 1\n\n\n"
+        "@functools.lru_cache\n"
+        "def _sin_uso() -> int:\n"
+        "    return 1\n",
+        encoding="utf-8",
+    )
+
+    huerfanos = {
+        issue["symbol"]
+        for issue in scan_clean_design(tmp_path)["issues"]
+        if issue["code"] == "ORPHAN_PRIVATE_SYMBOL"
+    }
+    assert huerfanos == {"Item._muerto", "def _sin_uso"}

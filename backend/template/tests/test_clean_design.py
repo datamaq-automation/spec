@@ -94,6 +94,34 @@ def get_base_class_names(node: ast.ClassDef) -> list[str]:
     return names
 
 
+# Decoradores que transforman la función pero no la usan por su cuenta.
+_DECORADORES_SIN_REGISTRO = frozenset(
+    {
+        "staticmethod",
+        "classmethod",
+        "property",
+        "cached_property",
+        "abstractmethod",
+        "override",
+        "cache",
+        "lru_cache",
+        "wraps",
+        "contextmanager",
+        "asynccontextmanager",
+    }
+)
+
+
+def is_registered_by_decorator(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Detecta si un decorador entrega la función a quien la llama (ej. @field_validator, @router.get)."""
+    for dec in node.decorator_list:
+        target = dec.func if isinstance(dec, ast.Call) else dec
+        name = target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", "")
+        if name not in _DECORADORES_SIN_REGISTRO:
+            return True
+    return False
+
+
 def is_middle_man_method(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     """Detecta si un método se limita a delegar en self.<attr>.<method>(*args) sin lógica."""
     if node.name.startswith("__") and node.name.endswith("__"):
@@ -394,6 +422,7 @@ def scan_clean_design(
                     and node.name.startswith("_")
                     and not (node.name.startswith("__") and node.name.endswith("__"))
                     and node.name not in loaded_names
+                    and not is_registered_by_decorator(node)
                 ):
                     issues.append(
                         DesignIssue(
@@ -447,6 +476,7 @@ def scan_clean_design(
                                     and class_node.name.endswith("__")
                                 )
                                 and class_node.name not in loaded_names
+                                and not is_registered_by_decorator(class_node)
                             ):
                                 issues.append(
                                     DesignIssue(
