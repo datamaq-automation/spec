@@ -11,25 +11,26 @@ try:
     from fastapi.testclient import TestClient
     from httpx import ASGITransport, AsyncClient
 
-    from src.main import app
-
-    HAS_FASTAPI_TEST_DEPS = True
-except ImportError:
-    HAS_FASTAPI_TEST_DEPS = False
+    from src.main import app  # type: ignore[attr-defined]
+except (ImportError, AttributeError):
+    TestClient = None  # type: ignore[assignment,misc]
+    ASGITransport = None  # type: ignore[assignment,misc]
+    AsyncClient = None  # type: ignore[assignment,misc]
+    app = None  # type: ignore[assignment]
 
 
 @pytest.fixture
 def sync_client() -> Generator[Any, None, None]:
-    if not HAS_FASTAPI_TEST_DEPS:
-        pytest.skip("Dependencias de testing FastAPI no instaladas.")
+    if TestClient is None or app is None:
+        pytest.skip("Dependencias o entrypoint FastAPI (app) no disponibles.")
     with TestClient(app) as client:
         yield client
 
 
 @pytest.fixture
 async def async_client() -> AsyncGenerator[Any, None]:
-    if not HAS_FASTAPI_TEST_DEPS:
-        pytest.skip("Dependencias de testing FastAPI no instaladas.")
+    if AsyncClient is None or ASGITransport is None or app is None:
+        pytest.skip("Dependencias o entrypoint FastAPI (app) no disponibles.")
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client

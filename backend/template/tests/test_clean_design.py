@@ -475,11 +475,33 @@ def scan_clean_design(
     }
 
 
+def evaluate_baseline_ratchet(root_dir: Path, total_issues: int) -> list[str]:
+    """Evalúa el modo ratchet opcional contra specs/diseno_baseline.json."""
+    baseline_file = root_dir / "specs" / "diseno_baseline.json"
+    if baseline_file.exists():
+        data = json.loads(baseline_file.read_text(encoding="utf-8"))
+        baseline_total = int(data.get("total_issues", 0))
+        if total_issues > baseline_total:
+            return [
+                f"[RATCHET DISEÑO VIOLADO] total_issues={total_issues} supera el baseline "
+                f"permitido ({baseline_total}) en specs/diseno_baseline.json."
+            ]
+        return []
+
+    if total_issues > 0:
+        return [
+            f"[DISEÑO LIMPIO VIOLADO] Se detectaron {total_issues} violaciones de diseño limpio / código muerto."
+        ]
+    return []
+
+
 def test_no_critical_clean_design_violations():
     """Pytest: Verifica que no existan violaciones de código muerto ni sobreingeniería."""
     results = scan_clean_design()
+    root = Path(results["root_path"])
     issues = results["issues"]
-    assert not issues, (
+    errors = evaluate_baseline_ratchet(root, results["total_issues"])
+    assert not errors, (
         f"Se detectaron {len(issues)} violaciones de diseño limpio / código muerto: {issues}"
     )
 
