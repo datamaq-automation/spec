@@ -29,6 +29,9 @@ BACKTICK_PATH = re.compile(
     r"`((?:src|tests|docs|data|scripts|deploy|templates|static|public)/[A-Za-z0-9_.\-/]+)`"
 )
 PREFIJOS_RUTA_MARCADOR = ("{", "*", "<")
+RUTA_DE_MAQUINA = re.compile(
+    r"^/(?:home|Users|root|tmp|etc|var|opt|usr|srv|mnt|media|private)(?:/|$)"
+)
 MAX_LINEAS_DOC = 400
 MIN_LEN_TEXTO_DATA = 30
 
@@ -124,7 +127,7 @@ def verify_indice_docs_readme(root_dir: Path | None = None) -> list[str]:
     enlazados: set[str] = set()
     for match in LINK_MD.finditer(readme.read_text(encoding="utf-8")):
         destino = match.group(1).split("#", 1)[0].strip()
-        if not destino or destino.startswith(("http://", "https://", "mailto:")):
+        if not destino or destino.startswith(("http://", "https://", "mailto:", "/")):
             continue
         resuelto = (readme.parent / destino).resolve()
         if not resuelto.exists():
@@ -163,6 +166,11 @@ def verify_links_y_anclas(root_dir: Path | None = None) -> list[str]:
             if not raw or raw.startswith(("http://", "https://", "mailto:")):
                 continue
             destino, _, anchor = raw.partition("#")
+            if destino.startswith("/"):
+                # `/contact` es una página del sitio: no se puede comprobar contra el repo
+                if RUTA_DE_MAQUINA.match(destino):
+                    errors.append(f"[DOCS LINK] Ruta absoluta de una máquina en '{rel}': '{raw}'.")
+                continue
             target = archivo if not destino else (archivo.parent / destino).resolve()
             if not target.exists():
                 errors.append(f"[DOCS LINK] Enlace relativo roto en '{rel}': '{raw}'.")

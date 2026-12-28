@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tests.docs.test_documentacion import (
+    verify_indice_docs_readme,
     verify_limite_400_lineas,
     verify_links_y_anclas,
     verify_rutas_en_backticks,
@@ -85,3 +86,13 @@ def test_sin_textos_de_data_en_docs_detecta_copia(tmp_path: Path) -> None:
     errors = verify_sin_textos_de_data_en_docs(tmp_path)
     assert len(errors) == 1
     assert "data/catalogo.yaml" in errors[0]
+
+
+def test_links_distingue_rutas_web_de_rutas_de_una_maquina(tmp_path: Path) -> None:
+    """`/contact` es una página del sitio; `/etc/hosts` es una ruta de una máquina, exista o no."""
+    _write(tmp_path, "docs/README.md", "[contacto](/contact) y [ancla](/precios#planes)\n")
+    assert verify_links_y_anclas(tmp_path) == []
+    assert verify_indice_docs_readme(tmp_path) == []
+
+    _write(tmp_path, "docs/README.md", "[local](/opt/app/docs) y [otra](/etc/hosts)\n")
+    assert len(verify_links_y_anclas(tmp_path)) == 2

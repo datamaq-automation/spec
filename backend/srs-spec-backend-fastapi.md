@@ -842,7 +842,7 @@ Ningún otro `.md` va en la raíz.
 
 **Contenido:**
 * **Sin metadatos:** no hay front matter. El tipo sale de la carpeta, y la fecha sale de git o del número de la decisión. No hay líneas de "última actualización" escritas a mano.
-* **Links relativos** al propio archivo (ej. `[deploy](../guias/deploy.md)`). Nunca `file:///`, rutas absolutas de una máquina ni anclas a líneas (`#L18`), que se corren con cada cambio.
+* **Links relativos** al propio archivo (ej. `[deploy](../guias/deploy.md)`). Nunca `file:///`, rutas absolutas de una máquina ni anclas a líneas (`#L18`), que se corren con cada cambio. Un link que empieza con `/` (ej. `/contacto`) nombra una página del sitio y no se comprueba contra el repo.
 * **Toda ruta que se nombra existe:** los links y las rutas del repo entre backticks (`src/…`, `scripts/…`, `docs/…`) apuntan a archivos que existen. Al mover o borrar un archivo, se actualizan en el mismo commit los documentos que lo nombran.
 * **Un valor no se copia** (regla 4): un documento no repite valores de `data/` ni de `Settings`, sino que nombra el archivo o la variable y enlaza.
 
