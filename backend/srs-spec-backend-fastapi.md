@@ -513,7 +513,7 @@ Un proyecto puede tener uno de los dos usos, los dos o ninguno.
 * `crear_entorno()` es el único `jinja2.Environment` del proyecto y fija las opciones de todas las plantillas:
   * `loader`: `FileSystemLoader` sobre `templates/`.
   * `autoescape`: `select_autoescape(["html", "html.j2"])`. Escapa el HTML; las plantillas `.txt.j2` quedan sin escapar.
-  * `undefined`: `jinja2.StrictUndefined`. Una variable faltante hace fallar el render en vez de dejar un hueco.
+  * `undefined`: `jinja2.StrictUndefined`. Una variable faltante hace fallar el render en vez de dejar un hueco. Un dato opcional se pasa siempre, con valor `None`, y la plantilla lo resuelve con `{% if %}`. Vale también para los argumentos de las macros.
   * `trim_blocks` y `lstrip_blocks` activos.
 * `renderizar(plantilla: str, contexto: Mapping[str, object]) -> str` es la única forma de renderizar.
 * **Solo `infrastructure/plantillas/` importa `jinja2`.** Quien necesita renderizar recibe `renderizar` por su constructor; `infrastructure` lo conecta al componer.
@@ -926,7 +926,7 @@ Ningún otro `.md` va en la raíz.
    * `tests/excepciones.py` se crea con la primera excepción. Sin el archivo, no hay excepciones.
 
 10. **Jinja2 Solo en `infrastructure/plantillas/` (cuando aplique):**
-   * Cuando el proyecto utilice Jinja2 o plantillas en FastAPI, solo `src/infrastructure/plantillas/` importa `jinja2`. Los gateways y la CLI reciben `renderizar` por constructor o argumento.
+   * Cuando el proyecto utilice Jinja2 o plantillas en FastAPI, solo `src/infrastructure/plantillas/` importa `jinja2`, y su entorno usa `StrictUndefined`. Los gateways y la CLI reciben `renderizar` por constructor o argumento.
    * Quedan prohibidos `fastapi.templating`, `Jinja2Templates` y `TemplateResponse`: ninguna ruta renderiza plantillas en cada request.
    * Ningún texto literal de `src/` contiene `<!DOCTYPE` ni `<html` (sin distinguir mayúsculas): un documento HTML completo sale de una plantilla con autoescape. Los fragmentos armados en Python escapan cada valor con `html.escape`, que sigue permitido.
 
@@ -956,7 +956,7 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 13. **`test_excepciones_validas`:** Exige que cada excepción de `tests/excepciones.py` nombre un test que existe, una ruta que existe y la URL de un issue, sin duplicados (regla 9).
 14. **`test_sin_carpetas_vacias`:** Prohíbe `.gitkeep`, `.keep` y paquetes con solo `__init__.py`, salvo las excepciones declaradas (ver "Carpetas vacías").
 15. **`test_ports_hygiene`:** Exige que `domain/*/ports.py` solo declare `Protocol`/`ABC` (sin `@dataclass`/VOs) y use el sufijo canónico `*Port` (aceptando `*Repository` y `*Gateway` por compatibilidad).
-16. **`test_jinja2_isolation`:** Aplica cuando el proyecto usa Jinja2 o plantillas en FastAPI: exige que `jinja2` solo se importe en `src/infrastructure/plantillas/`, prohíbe `TemplateResponse`/`Jinja2Templates` y bloquea `<!DOCTYPE`/`<html` literal en `src/` (regla 10).
+16. **`test_jinja2_isolation`:** Aplica cuando el proyecto usa Jinja2 o plantillas en FastAPI: exige que `jinja2` solo se importe en `src/infrastructure/plantillas/` y que todo `Environment` o `Template` se cree con `undefined=StrictUndefined`, prohíbe `TemplateResponse`/`Jinja2Templates` y bloquea `<!DOCTYPE`/`<html` literal en `src/` (regla 10).
 17. **`test_no_any_and_no_bare_collections`:** Prohíbe el uso de `Any` y de colecciones sin parametrizar (`list`, `dict`, `set`, `tuple` sin `[...]`) en `src/domain` y `src/application` (regla 7).
 18. **`test_no_absolute_external_paths_in_tests`:** Prohíbe rutas absolutas de una máquina en `tests/`: las pruebas usan `tmp_path` o rutas relativas a la raíz.
 19. **`test_no_unparseable_files`:** Exige que todo `.py` de `src/` y `tests/` se pueda analizar. Las demás reglas omiten lo que no se puede analizar, así que un archivo con un error de sintaxis pasaría sin revisión.

@@ -1001,6 +1001,48 @@ def verify_ports_hygiene(root_dir: Path | None = None) -> list[str]:
     return errors
 
 
+_CREADORES_JINJA2 = frozenset(
+    {
+        "Environment",
+        "NativeEnvironment",
+        "SandboxedEnvironment",
+        "ImmutableSandboxedEnvironment",
+        "Template",
+        "NativeTemplate",
+    }
+)
+
+
+def _jinja2_sin_strict_undefined(tree: ast.AST) -> list[tuple[str, int]]:
+    """Entornos o plantillas de Jinja2 creados sin `undefined=StrictUndefined`."""
+    modulos: set[str] = set()
+    nombres: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0] == "jinja2":
+                    modulos.add(alias.asname or "jinja2")
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "jinja2":
+            for alias in node.names:
+                if alias.name in _CREADORES_JINJA2:
+                    nombres[alias.asname or alias.name] = alias.name
+
+    hallazgos: list[tuple[str, int]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        creador = nombres.get(node.func.id, "") if isinstance(node.func, ast.Name) else ""
+        if isinstance(node.func, ast.Attribute) and node.func.attr in _CREADORES_JINJA2:
+            if ast.unparse(node.func.value).split(".")[0] in modulos:
+                creador = node.func.attr
+        if creador and not any(
+            kw.arg == "undefined" and _base_name(kw.value) == "StrictUndefined"
+            for kw in node.keywords
+        ):
+            hallazgos.append((creador, node.lineno))
+    return hallazgos
+
+
 def verify_jinja2_isolation(root_dir: Path | None = None) -> list[str]:
     """Regla 10: Jinja2 solo en infrastructure/plantillas/, sin TemplateResponse ni HTML completo en strings."""
     root = root_dir or find_project_root()
@@ -1041,13 +1083,18 @@ def verify_jinja2_isolation(root_dir: Path | None = None) -> list[str]:
                     f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' (prohibido por regla 10)."
                 )
 
+        for creador, lineno in _jinja2_sin_strict_undefined(tree):
+            errors.append(
+                f"[JINJA2 VIOLADO] {rel_path}:{lineno} crea '{creador}' sin undefined=StrictUndefined: una variable faltante dejaría un hueco."
+            )
+
         for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and node.id in (
+            if isinstance(node, (ast.Name, ast.Attribute)) and _base_name(node) in (
                 "Jinja2Templates",
                 "TemplateResponse",
             ):
                 errors.append(
-                    f"[JINJA2 VIOLADO] {rel_path}:{node.lineno} usa '{node.id}' (prohibido por regla 10)."
+                    f"[JINJA2 VIOLADO] {rel_path}:{node.lineno} usa '{_base_name(node)}' (prohibido por regla 10)."
                 )
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 if html_pattern.search(node.value):

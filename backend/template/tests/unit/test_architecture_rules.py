@@ -284,3 +284,48 @@ def test_os_sin_entorno_esta_permitido(tmp_path: Path) -> None:
     """Usar os para otra cosa no es una violación."""
     _write(tmp_path, "src/infrastructure/cli/a.py", "import os\nfrom os import path\nA = os.sep\n")
     assert verify_no_os_environ_direct_access(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "codigo",
+    [
+        "from jinja2 import Environment\nE = Environment()\n",
+        "from jinja2 import Environment, Undefined\nE = Environment(undefined=Undefined)\n",
+        "import jinja2\nE = jinja2.Environment()\n",
+        "import jinja2 as j\nE = j.Environment()\n",
+        "from jinja2.sandbox import SandboxedEnvironment as S\nE = S()\n",
+        "from jinja2 import Template\nT = Template('{{ a }}')\n",
+    ],
+)
+def test_jinja2_exige_strict_undefined(tmp_path: Path, codigo: str) -> None:
+    """Sin StrictUndefined, una variable faltante deja un hueco en la página en vez de fallar."""
+    _write(tmp_path, "src/infrastructure/plantillas/entorno.py", codigo)
+    errors = verify_jinja2_isolation(tmp_path)
+    assert len(errors) == 1
+    assert "StrictUndefined" in errors[0]
+
+
+@pytest.mark.parametrize(
+    "codigo",
+    [
+        "from jinja2 import Environment, StrictUndefined\n"
+        "def crear_entorno() -> Environment:\n"
+        "    return Environment(undefined=StrictUndefined)\n",
+        "import jinja2\nE = jinja2.Environment(undefined=jinja2.StrictUndefined)\n",
+    ],
+)
+def test_jinja2_acepta_strict_undefined(tmp_path: Path, codigo: str) -> None:
+    """El entorno del spec pasa."""
+    _write(tmp_path, "src/infrastructure/plantillas/entorno.py", codigo)
+    assert verify_jinja2_isolation(tmp_path) == []
+
+
+def test_jinja2_detecta_template_response_como_metodo(tmp_path: Path) -> None:
+    """`plantillas.TemplateResponse(...)` es el uso habitual, no el nombre suelto."""
+    _write(tmp_path, "src/infrastructure/plantillas/entorno.py", "import jinja2\n")
+    _write(
+        tmp_path,
+        "src/infrastructure/fastapi/routers/web.py",
+        "def f(p: object) -> object:\n    return p.TemplateResponse('a.html')\n",
+    )
+    assert any("web.py" in e for e in verify_jinja2_isolation(tmp_path))
