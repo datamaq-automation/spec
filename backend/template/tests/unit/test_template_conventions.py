@@ -15,7 +15,7 @@ from tests.test_architecture import (
     verify_ports_hygiene,
     verify_relative_path_headers,
 )
-from tests.test_clean_design import evaluate_baseline_ratchet
+from tests.test_clean_design import evaluate_baseline_ratchet, scan_clean_design
 
 
 def test_required_template_config_files_exist() -> None:
@@ -127,3 +127,22 @@ def test_clean_design_baseline_ratchet(tmp_path: Path) -> None:
     )
     assert evaluate_baseline_ratchet(tmp_path, total_issues=2) == []
     assert len(evaluate_baseline_ratchet(tmp_path, total_issues=3)) == 1
+
+
+def test_clean_design_sigue_from_paquete_import_modulo(tmp_path: Path) -> None:
+    """`from src.x import modulo` alcanza al módulo; uno que nadie importa sigue siendo huérfano."""
+    for rel, texto in {
+        "src/main.py": "from src.domain.demo import usado\n",
+        "src/domain/demo/__init__.py": "",
+        "src/domain/demo/usado.py": "A = 1\n",
+        "src/domain/demo/huerfano.py": "A = 1\n",
+    }.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(texto, encoding="utf-8")
+
+    inalcanzables = {
+        issue["file_path"]
+        for issue in scan_clean_design(tmp_path)["issues"]
+        if issue["code"] == "UNREACHABLE_FILE"
+    }
+    assert inalcanzables == {"src/domain/demo/huerfano.py"}

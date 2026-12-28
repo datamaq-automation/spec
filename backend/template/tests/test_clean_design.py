@@ -233,6 +233,8 @@ def scan_clean_design(
             elif isinstance(node, ast.ImportFrom):
                 if node.module:
                     mod_names.append(node.module)
+                    # `from paquete import modulo` también alcanza al módulo
+                    mod_names.extend(f"{node.module}.{alias.name}" for alias in node.names)
 
             for m in mod_names:
                 res = resolve_python_import(m)
