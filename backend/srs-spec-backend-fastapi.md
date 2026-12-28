@@ -172,7 +172,7 @@
 │   │       ├── entities.py                      # Entidades de negocio con identidad ({Entidad_1}, {Entidad_2})
 │   │       ├── value_objects.py                 # Value Objects inmutables ({VO_1}, {VO_2})
 │   │       ├── services.py                      # Servicios de Dominio / Lógica multi-entidad ({ServicioDominio_1})
-│   │       ├── ports.py                         # Todas las interfaces hacia el exterior ({Entidad_1}Repository, {Servicio_1}Gateway)
+│   │       ├── ports.py                         # Todas las interfaces hacia el exterior (*Port canónico; *Repository/*Gateway por compatibilidad)
 │   │       ├── events.py                        # Eventos de Dominio ({EventoDominio_1})
 │   │       └── exceptions.py                    # Excepciones de negocio de dominio puro
 │   │
@@ -193,27 +193,27 @@
 │   │       ├── presenters/                      # (Cuando aplique) Traducen Response o excepciones a un formato de salida
 │   │       │   └── {nombre_presentador}.py      # class {NombreEntidad}Presenter
 │   │       └── gateways/                        # Implementan puertos sin base de datos (APIs, correo, archivos, reloj)
-│   │           └── {tecnologia}_{servicio}.py   # class {Tecnologia}{Servicio}Gateway (implementa domain/.../ports.py)
+│   │           └── {tecnologia}_{servicio}.py   # class {Tecnologia}{Servicio}Port (implementa domain/.../ports.py)
 │   │
-│   ├── infrastructure/                          # CÍRCULO 4: Frameworks & Drivers (Detalles Externos)
-│   │   ├── fastapi/                             # Mecanismo de entrega Web
+│   ├── infrastructure/                          # CÍRCULO 4: Frameworks & Drivers (Detalles Externos; perfiles fastapi / cli / worker)
+│   │   ├── fastapi/                             # (Cuando aplique — perfil HTTP) Mecanismo de entrega Web
 │   │   │   ├── routers/                         # Endpoints REST delgados (Thin Controllers)
 │   │   │   └── dependencies.py                  # Inyección de dependencias (Depends)
 │   │   ├── composicion/                         # (Cuando aplique) Arma los casos de uso, sin importar FastAPI
 │   │   │   ├── __init__.py                      # (0 bytes obligatorio)
 │   │   │   └── {bounded_context_tematico}.py    # def crear_{nombre_caso_uso}(...) -> {NombreCasoUso}UseCase
-│   │   ├── cli/                                 # Puntos de entrada por línea de comandos (argparse, sys.argv)
+│   │   ├── cli/                                 # (Cuando aplique — perfil CLI) Puntos de entrada por línea de comandos (argparse, sys.argv)
 │   │   │   ├── __init__.py                      # (0 bytes obligatorio)
 │   │   │   ├── {nombre_cli}.py                  # def main(argv: list[str] | None = None) -> int; delega en controllers/ o use_cases/
 │   │   │   └── generar_sitio.py                 # Renderiza PAGINAS a public/; con --verificar sale con 1 si alguna difiere
-│   │   ├── plantillas/                          # Único paquete que importa jinja2
+│   │   ├── plantillas/                          # (Cuando aplique) Único paquete que importa jinja2
 │   │   │   ├── __init__.py                      # (0 bytes obligatorio)
 │   │   │   ├── entorno.py                       # crear_entorno() -> Environment (único) y renderizar(plantilla, contexto) -> str
 │   │   │   └── sitio.py                         # Pagina(plantilla, salida, datos), PAGINAS y ARCHIVOS_A_MANO
 │   │   ├── {orm_driver_dir}/                    # Persistencia concreta (ej. sqlalchemy)
 │   │   │   ├── models/                          # DeclarativeBase y esquemas de tablas
-│   │   │   └── repositories/                    # Implementaciones concretas de los {Entidad}Repository de domain/.../ports.py
-│   │   ├── {broker_driver_dir}/                 # Daemons/suscriptores para mensajería (si aplica)
+│   │   │   └── repositories/                    # Implementaciones concretas de los puertos de persistencia de domain/.../ports.py
+│   │   ├── {tech}/                              # Drivers o adaptadores técnicos por perfil/worker (ej. mqtt/, subprocess_runner/, {broker_driver_dir}/)
 │   │   └── settings/                            # Configuración y Logging Centralizado
 │   │       ├── __init__.py                      # (0 bytes obligatorio)
 │   │       ├── config.py                        # Settings(BaseSettings) con pydantic-settings
@@ -247,9 +247,9 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 * Lo verifica `test_sin_carpetas_vacias`, en `tests/test_architecture.py`: no hay `.gitkeep` ni `.keep` en `git ls-files`, y ningún paquete tiene solo `__init__.py`, salvo las excepciones declaradas.
 
 **Requerido:**
-* `.env.example` y `.gitignore`.
-* `README.md` y `AGENTS.md`.
-* `src/main.py` y `src/infrastructure/settings/config.py`.
+* `.env.example`, `.gitignore` (incluyendo `.vscode/*` y `!.vscode/settings.json`), `pyrightconfig.json` y `.vscode/settings.json` (ver §5.6).
+* `README.md` y `AGENTS.md` (alineados con `template/`).
+* `src/main.py` (o entrypoint CLI/worker según el perfil del proyecto) y `src/infrastructure/settings/config.py`.
 * `tests/test_architecture.py`.
 * Un `__init__.py` de 0 bytes en `src/`, en `tests/` y en cada paquete que exista.
 
@@ -265,10 +265,11 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 | `use_cases/` | Hay al menos un caso de uso. |
 | `controllers/`, `presenters/`, `gateways/` | Se cumple su condición (ver "Funcionamiento del círculo 3"). |
 | `dtos.py`, `mappers.py` | Se cumple su condición de crecimiento (ver "Crecimiento de `application/`"). |
-| `infrastructure/fastapi/` y `routers/` | El sistema expone HTTP. |
+| `infrastructure/fastapi/` y `routers/` | El sistema expone HTTP (perfil `fastapi`). |
 | `dependencies.py` | Los routers necesitan inyección de dependencias. |
 | `infrastructure/composicion/` | 2 o más entradas (HTTP, CLI, MQTT, tareas) arman casos de uso (ver "Composición"). |
-| `infrastructure/cli/` | Hay puntos de entrada por línea de comandos. |
+| `infrastructure/cli/` | Hay puntos de entrada por línea de comandos (perfil `cli`). |
+| `infrastructure/{tech}/` | El perfil (`worker`, `cli`, `fastapi`) usa drivers o adaptadores técnicos dedicados (`mqtt/`, `subprocess_runner/`, etc.). |
 | `{orm_driver_dir}/` | Hay persistencia. |
 | `{broker_driver_dir}/` | Hay mensajería. |
 | `settings/logger.py` | El sistema emite logs propios. |
@@ -359,16 +360,16 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 
 #### Puertos del Dominio: un solo `ports.py`
 
-Todo lo que el contexto necesita del exterior se declara en `domain/{bounded_context}/ports.py`. El sufijo de la clase dice qué es; la implementación dice cómo se hace.
+Todo lo que el contexto necesita del exterior se declara en `domain/{bounded_context}/ports.py`. El sufijo canónico de la clase es `*Port` (alineado con `datamaq-telemetry` y `power-analyzer-reversing`); `*Repository` y `*Gateway` siguen aceptados por compatibilidad con proyectos existentes. La implementación concreta vive en `adapters/` o `infrastructure/`.
 
-| Necesidad | Nombre de la interfaz | Se implementa en |
+| Necesidad | Nombre canónico (y compatibilidad) | Se implementa en |
 | :--- | :--- | :--- |
-| Persistencia | `{Entidad}Repository` | `infrastructure/{driver}/repositories/` |
-| Servicios externos y capacidades técnicas intercambiables (correo, APIs, chat, antibots, reloj, ids, `data/`, o motores puros de NLP/DSP/IR/ML que no sean *Core Domain*) | `{Servicio}Gateway` | `adapters/{ctx}/gateways/`, como `{Tecnologia}{Servicio}Gateway` (ej. `SmtpCorreoGateway`, `HmmVozGateway`) |
+| Persistencia | `{Entidad}Port` (compat.: `{Entidad}Repository`) | `infrastructure/{driver}/repositories/` |
+| Servicios externos y capacidades técnicas intercambiables (correo, APIs, chat, antibots, reloj, ids, `data/`, o motores puros de NLP/DSP/IR/ML que no sean *Core Domain*) | `{Servicio}Port` (compat.: `{Servicio}Gateway`) | `adapters/{ctx}/gateways/`, como `{Tecnologia}{Servicio}Port` o `{Tecnologia}{Servicio}Gateway` (ej. `SmtpCorreoPort`, `HmmVozGateway`) |
 
 * También van aquí los puertos que usa un solo caso de uso: no se declaran puertos en `application/`.
 * Los puertos usan tipos del dominio, nunca DTOs, porque `domain` no importa de `application`.
-* `ports.py` **solo** declara interfaces (`Protocol` o `ABC`): nunca define `@dataclass`, Value Objects ni entidades auxiliares (que van en `value_objects.py` o `entities.py`), y cada interfaz respeta el sufijo `Repository` o `Gateway`.
+* `ports.py` **solo** declara interfaces (`Protocol` o `ABC`): nunca define `@dataclass`, Value Objects ni entidades auxiliares (que van en `value_objects.py` o `entities.py`), y cada interfaz respeta el sufijo canónico `*Port` (o `*Repository` / `*Gateway` por compatibilidad).
 
 ---
 
@@ -859,10 +860,10 @@ Ningún otro `.md` va en la raíz.
 ### 4.4. Las Reglas Innegociables de Arquitectura
 
 1. **Regla de Dependencia de Capas (Validada por AST):**
-   * `domain` nunca importa de capas externas (`application`, `adapters`, `infrastructure`).
+   * `domain` nunca importa de capas externas (`application`, `adapters`, `infrastructure`) ni de librerías externas: solo se permiten módulos de la biblioteca estándar (**stdlib**) e imports internos `src.domain.*` (**allowlist estricta**, en reemplazo de listas negras parciales).
    * `application` solo depende de `domain` y `pydantic`.
    * `adapters` depende de `application` y `domain` (nunca de `infrastructure` ni de FastAPI/ORM).
-   * `infrastructure` aísla frameworks, bases de datos y librerías externas.
+   * `infrastructure` aísla frameworks, bases de datos y librerías externas (admitiendo perfiles `fastapi/`, `cli/` o drivers técnicos `infrastructure/{tech}/` como `mqtt/` o `subprocess_runner/`).
 2. **Archivos `__init__.py` de 0 Bytes:**
    * El 100% de los archivos `__init__.py` en `src/` y `tests/` deben estar completamente vacíos (0 bytes) para evitar dependencias circulares y efectos secundarios al importar módulos.
 3. **Desacople Absoluto de Datos (`data/`):**
@@ -886,7 +887,8 @@ Ningún otro `.md` va en la raíz.
 6. **Imports Absolutos:**
    * Prohibidos los imports relativos (`from . import ...` o `from .. import ...`). Se exige siempre sintaxis absoluta `from src....`.
 7. **Tipado Estricto Exhaustivo:**
-   * Prohibidas colecciones o variables sin tipo explícito (e.g. `list[str]`, `dict[str, Any]`). Toda función debe especificar tipos de parámetros y retorno validados por Pyright.
+   * Prohibido el uso de `Any` (`typing.Any`) y de colecciones sin parametrizar (*bare collections* como `list`, `dict`, `set`, `tuple` sin `[...]`), verificado por `test_no_any_and_no_bare_collections`.
+   * Toda función y método en `domain` y `application` debe especificar tipos de parámetros y retorno explícitos validados por Pyright, incluyendo `__post_init__(self) -> None`.
 8. **Cabecera de Path Relativo (Trazabilidad):**
    * Todo archivo fuente `.py` en `src/` y `tests/` debe comenzar con un docstring o comentario indicando su ruta relativa exacta respecto a la raíz del repositorio (e.g. `"""src/main.py — ..."""` o `"""tests/test_architecture.py — ..."""`). Se excluyen terminantemente los archivos `__init__.py` que deben tener exactamente 0 bytes según la Regla 2.
 
@@ -922,8 +924,8 @@ Ningún otro `.md` va en la raíz.
    * **Las excepciones caducan solas:** cada test, al terminar, falla si una excepción de su regla no se usó, porque la ruta ya cumple o ya no existe. El mensaje pide borrarla. Así la lista solo tiene deuda real.
    * `tests/excepciones.py` se crea con la primera excepción. Sin el archivo, no hay excepciones.
 
-10. **Jinja2 Solo en `infrastructure/plantillas/`:**
-   * Solo `src/infrastructure/plantillas/` importa `jinja2`. Los gateways y la CLI reciben `renderizar` por constructor o argumento.
+10. **Jinja2 Solo en `infrastructure/plantillas/` (cuando aplique):**
+   * Cuando el proyecto utilice Jinja2 o plantillas en FastAPI, solo `src/infrastructure/plantillas/` importa `jinja2`. Los gateways y la CLI reciben `renderizar` por constructor o argumento.
    * Quedan prohibidos `fastapi.templating`, `Jinja2Templates` y `TemplateResponse`: ninguna ruta renderiza plantillas en cada request.
    * Ningún texto literal de `src/` contiene `<!DOCTYPE` ni `<html` (sin distinguir mayúsculas): un documento HTML completo sale de una plantilla con autoescape. Los fragmentos armados en Python escapan cada valor con `html.escape`, que sigue permitido.
 
@@ -937,23 +939,24 @@ Ningún otro `.md` va en la raíz.
 
 Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro de un marco de verificación estricto, automatizado y determinista donde ningún código se fusiona a producción sin superar el 100% de los invariantes formales.
 
-### 5.2. Las 16 Baterías del Guantelete (`tests/test_architecture.py`)
+### 5.2. Las 17 Baterías del Guantelete (`tests/test_architecture.py`)
 1. **`test_no_hardcoded_secrets`:** Detecta y bloquea contraseñas, tokens JWT, API keys o connection strings quemadas en código fuente.
 2. **`test_no_raw_sql_formatting`:** Prohíbe concatenación de strings o f-strings en `text(...)` para mitigar vectores de SQL Injection (OWASP).
 3. **`test_no_os_environ_direct_access`:** Prohíbe el acceso directo a `os.environ` u `os.getenv` fuera de `src/infrastructure/settings/config.py`.
-4. **`test_domain_isolation`:** Garantiza que el Core de Dominio (`src/domain`) sea 100% puro y no importe frameworks ni librerías de I/O.
+4. **`test_domain_isolation`:** Garantiza que el Core de Dominio (`src/domain`) sea 100% puro mediante **allowlist estricta**: solo puede importar módulos de `stdlib` e imports internos `src.domain.*` (reemplaza el enfoque de blocklist).
 5. **`test_application_and_adapters_layers`:** Valida la regla de dependencia de capas (Application desacoplada y Thin Controllers sin acceso a ORMs ni saltos de capa). En `src/adapters` prohíbe importar `fastapi`, `starlette`, `src.infrastructure`, `src.main`, ORMs (`sqlalchemy`, `sqlmodel`, `tortoise`) y drivers de base de datos (`pymysql`, `psycopg`, `psycopg2`, `asyncpg`), y en `src/infrastructure/fastapi/routers/` y `src/infrastructure/cli/` prohíbe importar `src.domain.*.services` directamente (deben entrar por `application/use_cases/` o `adapters/controllers/`).
-6. **`test_function_return_types`:** Exige que el 100% de las funciones en `src/domain` y `src/application` declaren tipo de retorno explícito (`-> Type`).
+6. **`test_function_return_types`:** Exige que el 100% de las funciones y métodos en `src/domain` y `src/application` declaren tipo de retorno explícito (`-> Type`), incluyendo `__post_init__(self) -> None`.
 7. **`test_function_arg_types`:** Exige que todos los parámetros de funciones en `domain` y `application` declaren Type Annotations.
 8. **`test_init_files_must_be_empty`:** Comprueba que todos los `__init__.py` en `src/` y `tests/` tengan exactamente 0 bytes (sin código, docstrings ni imports).
 9. **`test_no_relative_imports`:** Prohíbe imports relativos en `src/` (`from . import ...` o `from .. import ...`), obligando al uso de imports absolutos (`from src...`).
 10. **`test_no_unstructured_prints`:** Prohíbe llamadas a `print()` en código de producción (`src/`), exigiendo logging formal.
 11. **`test_relative_path_headers`:** Exige que todo archivo `.py` en `src/` y `tests/` comience con un docstring o comentario con su ruta relativa exacta (excluyendo `__init__.py` que debe tener 0 bytes).
-12. **`test_arbol_canonico`:** Exige que cada archivo de `src/` y `tests/` coincida con un patrón del árbol de 4.2 o esté declarado como excepción (regla 9).
+12. **`test_arbol_canonico`:** Exige que cada archivo de `src/` y `tests/` coincida con un patrón del árbol de 4.2 (incluidos perfiles `fastapi`, `cli` e `infrastructure/{tech}/`) o esté declarado como excepción (regla 9).
 13. **`test_excepciones_validas`:** Exige que cada excepción de `tests/excepciones.py` nombre un test que existe, una ruta que existe y la URL de un issue, sin duplicados (regla 9).
 14. **`test_sin_carpetas_vacias`:** Prohíbe `.gitkeep`, `.keep` y paquetes con solo `__init__.py`, salvo las excepciones declaradas (ver "Carpetas vacías").
-15. **`test_ports_hygiene`:** Exige que `domain/*/ports.py` solo declare `Protocol`/`ABC` (sin `@dataclass`/VOs) y use sufijos `*Repository` o `*Gateway`.
-16. **`test_jinja2_isolation`:** Exige que `jinja2` solo se importe en `src/infrastructure/plantillas/`, prohíbe `TemplateResponse`/`Jinja2Templates` y bloquea `<!DOCTYPE`/`<html` literal en `src/` (regla 10).
+15. **`test_ports_hygiene`:** Exige que `domain/*/ports.py` solo declare `Protocol`/`ABC` (sin `@dataclass`/VOs) y use el sufijo canónico `*Port` (aceptando `*Repository` y `*Gateway` por compatibilidad).
+16. **`test_jinja2_isolation`:** Aplica cuando el proyecto usa Jinja2 o plantillas en FastAPI: exige que `jinja2` solo se importe en `src/infrastructure/plantillas/`, prohíbe `TemplateResponse`/`Jinja2Templates` y bloquea `<!DOCTYPE`/`<html` literal en `src/` (regla 10).
+17. **`test_no_any_and_no_bare_collections`:** Prohíbe el uso de `Any` y de colecciones sin parametrizar (`list`, `dict`, `set`, `tuple` sin `[...]`) en `src/domain` y `src/application` (regla 7).
 
 ### 5.3. Detección Determinística de Código Muerto y Sobreingeniería (`tests/test_clean_design.py`)
 Complementando el Guantelete y el detector de Componentes Dios, el archivo `tests/test_clean_design.py` analiza el AST local ($0 tokens) para evitar los sesgos de sobreingeniería y código residual típicos de agentes IA:
@@ -965,6 +968,8 @@ Complementando el Guantelete y el detector de Componentes Dios, el archivo `test
 6. **`SPECULATIVE_MICRO_FILE`:** Detecta archivos micro-fragmentados (< 10 LOC) que dispersan el contexto sin justificación.
 
 Soporta ejecución humana (`python3 tests/test_clean_design.py`), modo estricto para CI (`--strict`) y salida estructurada para agentes IA (`--json`).
+
+**Baseline Opcional en Modo Ratchet (`specs/diseno_baseline.json`):** tanto `test_clean_design.py` como `test_god_components.py` pueden operar contra un archivo opcional `specs/diseno_baseline.json` para adoptar el guantelete de forma incremental en proyectos existentes. Bajo modo *ratchet*, el conteo de hallazgos registrados **solo puede disminuir** (nunca crecer); cualquier incremento o nuevo hallazgo falla en CI/`--strict`.
 
 ### 5.4. Estándares de Calidad, Trazabilidad & Commits Atómicos
 * **Marco de Referencia:** Alineación con buenas prácticas de calidad de producto (ISO/IEC 25010) y seguridad de la información (ISO/IEC 27001).
@@ -1015,9 +1020,9 @@ node --test tests/frontend/js/
 git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck -x -S warning
 ```
 
-### 5.6. Configuración del Editor (Pylance / VS Code)
+### 5.6. Configuración del Editor (Pylance / VS Code) y Archivos Requeridos
 
-Todo repositorio debe incluir dos archivos de configuración de tipos para garantizar que el LSP del editor (Pylance) y el análisis estático de CI (Pyright) emitan **exactamente los mismos diagnósticos**:
+Todo repositorio debe incluir la configuración base alineada con `template/` (`pyrightconfig.json`, `.vscode/settings.json`, `README.md` y `AGENTS.md`) para garantizar que el LSP del editor (Pylance) y el análisis estático de CI (Pyright) emitan **exactamente los mismos diagnósticos**:
 
 1. **`pyrightconfig.json` (raíz)** — configura Pyright/Pylance:
    ```json
