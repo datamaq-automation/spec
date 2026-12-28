@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from tests.test_architecture import (
     find_project_root,
     verify_arbol_canonico,
@@ -176,3 +178,25 @@ def test_clean_design_no_da_por_huerfano_lo_que_usa_un_decorador(tmp_path: Path)
         if issue["code"] == "ORPHAN_PRIVATE_SYMBOL"
     }
     assert huerfanos == {"Item._muerto", "def _sin_uso"}
+
+
+@pytest.mark.parametrize(
+    ("literal", "es_ruta"),
+    [
+        (r"C:\Users\alguien\x", True),
+        (r"D:\datos", True),
+        ("file:///home/alguien/a.md", True),
+        ("cd /home/alguien/x", True),
+        (r"(?i:\btransformador)|\d+:\d+", False),
+        (r"s:\d+", False),
+        ('Idiomas disponibles en "C:\\Program Files\\Tesseract-OCR/tessdata/" (3):', False),
+    ],
+)
+def test_rutas_absolutas_no_confunde_regex_ni_salidas(
+    tmp_path: Path, literal: str, es_ruta: bool
+) -> None:
+    """Una ruta de Windows cuenta si el literal empieza con ella, no si contiene algo parecido."""
+    archivo = tmp_path / "tests" / "unit" / "test_x.py"
+    archivo.parent.mkdir(parents=True)
+    archivo.write_text(f"X = {literal!r}\n", encoding="utf-8")
+    assert bool(verify_no_absolute_external_paths_in_tests(tmp_path)) is es_ruta

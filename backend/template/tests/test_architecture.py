@@ -1262,7 +1262,8 @@ def verify_sin_carpetas_vacias(root_dir: Path | None = None) -> list[str]:
 _BARE_COLLECTIONS = frozenset(
     {"list", "dict", "set", "tuple", "frozenset", "List", "Dict", "Set", "Tuple", "FrozenSet"}
 )
-_EXTERNAL_ABS_PATH_RE = re.compile(r"(/home/|/Users/|(?<!\w)[A-Za-z]:\\)")
+# En Windows, solo al inicio: `(?i:\b...)` o la salida de un programa no son rutas que use la prueba.
+_EXTERNAL_ABS_PATH_RE = re.compile(r"/home/|/Users/|^(?:file:///?)?[A-Za-z]:\\\w{2}")
 
 
 def _check_annotation_node(
