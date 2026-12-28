@@ -1382,8 +1382,9 @@ def verify_no_absolute_external_paths_in_tests(root_dir: Path | None = None) -> 
                 continue
             full_path = Path(current_root) / file
             rel_path = full_path.relative_to(root).as_posix()
-            if rel_path in self_exempt or _match_exception(rel_path, exceptions, used):
+            if rel_path in self_exempt:
                 continue
+            previos = len(errors)
 
             tree = parse_ast_safely(full_path)
             if not tree:
@@ -1395,6 +1396,8 @@ def verify_no_absolute_external_paths_in_tests(root_dir: Path | None = None) -> 
                         errors.append(
                             f"[RUTA ABSOLUTA EXTERNA] {rel_path}:{node.lineno} contiene literal '{node.value}'."
                         )
+
+            _descartar_exentos(errors, previos, rel_path, exceptions, used)
 
     errors.extend(_expired_exception_errors(exceptions, used))
     return errors

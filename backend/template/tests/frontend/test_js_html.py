@@ -9,9 +9,9 @@ import subprocess
 from pathlib import Path
 
 from tests.test_architecture import (
+    _descartar_exentos,
     _expired_exception_errors,
     _load_exceptions,
-    _match_exception,
     find_project_root,
 )
 
@@ -37,8 +37,7 @@ def verify_js_html_reglas(root_dir: Path | None = None) -> list[str]:
             if not html_file.is_file() or html_file.suffix not in (".html", ".j2"):
                 continue
             rel = html_file.relative_to(root).as_posix()
-            if _match_exception(rel, exceptions, used):
-                continue
+            previos = len(errors)
 
             text = html_file.read_text(encoding="utf-8")
             if EVENT_ATTR.search(text):
@@ -85,6 +84,7 @@ def verify_js_html_reglas(root_dir: Path | None = None) -> list[str]:
                 errors.append(
                     f"[HTML CONFIG] '{rel}' define {config_count} bloques id='config' (máximo 1)."
                 )
+            _descartar_exentos(errors, previos, rel, exceptions, used)
 
     mjs_tests = sorted((root / "tests" / "frontend" / "js").glob("*.test.mjs"))
     if mjs_tests:

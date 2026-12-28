@@ -8,6 +8,7 @@ import unicodedata
 from pathlib import Path
 
 from tests.test_architecture import (
+    _descartar_exentos,
     _expired_exception_errors,
     _load_exceptions,
     _match_exception,
@@ -190,8 +191,7 @@ def verify_rutas_en_backticks(root_dir: Path | None = None) -> list[str]:
 
     for archivo in candidatos:
         rel = archivo.relative_to(root).as_posix()
-        if _match_exception(rel, exceptions, used):
-            continue
+        previos = len(errors)
         texto = archivo.read_text(encoding="utf-8")
         for match in BACKTICK_PATH.finditer(texto):
             ruta = match.group(1).rstrip("/")
@@ -201,6 +201,7 @@ def verify_rutas_en_backticks(root_dir: Path | None = None) -> list[str]:
                 errors.append(
                     f"[DOCS RUTA] '{rel}' referencia `{match.group(1)}` que no existe en el repo."
                 )
+        _descartar_exentos(errors, previos, rel, exceptions, used)
 
     errors.extend(_expired_exception_errors(exceptions, used))
     return errors
