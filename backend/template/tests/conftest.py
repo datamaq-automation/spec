@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncGenerator, Generator
 from typing import Any
 
 import pytest
+
+# Antes de importar la app: sin esto, Settings asume producción y exige claves reales.
+os.environ.setdefault("ENVIRONMENT", "test")
 
 try:
     from fastapi.testclient import TestClient

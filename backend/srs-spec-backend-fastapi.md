@@ -299,8 +299,12 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
   ```python
   from functools import lru_cache
   from typing import List
-  from pydantic import Field
+  from pydantic import Field, model_validator
   from pydantic_settings import BaseSettings, SettingsConfigDict
+
+  ENTORNOS_LOCALES = frozenset({"development", "test"})
+  CLAVES_OBLIGATORIAS = ("SECRET_KEY",)
+  MARCA_DE_EJEMPLO = "change-this"
 
   class Settings(BaseSettings):
       model_config = SettingsConfigDict(
@@ -308,10 +312,11 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
           env_file_encoding="utf-8",
           case_sensitive=True,
           extra="ignore",
+          hide_input_in_errors=True,  # el error de arranque no muestra secretos
       )
 
       # Entorno
-      ENVIRONMENT: str = Field(default="development")
+      ENVIRONMENT: str = Field(default="production")
       DEBUG: bool = Field(default=False)
       LOG_LEVEL: str = Field(default="INFO")
 
@@ -322,16 +327,34 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
       ALLOWED_HOSTS: List[str] = Field(default_factory=lambda: ["*"])
 
       # Seguridad
-      SECRET_KEY: str = Field(default="insecure-secret-key-change-in-production")
+      SECRET_KEY: str = Field(default="")
       ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60)
 
       # Base de Datos
       DATABASE_URL: str = Field(default="sqlite+aiosqlite:///./app.db")
 
+      @model_validator(mode="after")
+      def exigir_claves_reales(self) -> "Settings":
+          if self.ENVIRONMENT in ENTORNOS_LOCALES:
+              return self
+          invalidas = [
+              nombre
+              for nombre in CLAVES_OBLIGATORIAS
+              if not str(getattr(self, nombre)).strip()
+              or MARCA_DE_EJEMPLO in str(getattr(self, nombre))
+          ]
+          if invalidas:
+              raise ValueError(f"Falta un valor real para {', '.join(invalidas)}")
+          return self
+
   @lru_cache()
   def get_settings() -> Settings:
       return Settings()
   ```
+* **En producción no se arranca con una configuración insegura:** si falta una clave de `CLAVES_OBLIGATORIAS`, o conserva el valor de `.env.example`, `Settings()` falla y el proceso no inicia.
+  * El control solo se omite con `ENVIRONMENT` igual a `development` o `test`. Sin `ENVIRONMENT`, o con un valor desconocido, se asume producción.
+  * Los valores de ejemplo de `.env.example` contienen `change-this`: así se reconocen.
+  * El proyecto agrega a `CLAVES_OBLIGATORIAS` toda clave sin la cual una protección quedaría apagada en silencio (ej. la del antibots).
 
 #### C. `src/infrastructure/settings/logger.py` (Logging Estructurado)
 * Centraliza la inicialización de loggers con formato estructurado (JSON en producción, formateado en desarrollo):
