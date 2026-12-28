@@ -14,6 +14,7 @@ from tests.test_architecture import (
     verify_excepciones_validas,
     verify_jinja2_isolation,
     verify_no_any_and_no_bare_collections,
+    verify_no_os_environ_direct_access,
     verify_no_unparseable_files,
     verify_ports_hygiene,
     verify_sin_carpetas_vacias,
@@ -257,3 +258,29 @@ def test_capas_admiten_excepcion_declarada(tmp_path: Path) -> None:
 
     _write(tmp_path, ruta, "import json\n")
     assert any("CADUCADA" in e for e in verify_application_and_adapters_layers(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "codigo",
+    [
+        "import os\nA = os.getenv('A')\n",
+        "import os\nA = os.environ['A']\n",
+        "import os\nA = os.environ.get('A')\n",
+        "import os as so\nA = so.environ.get('A')\n",
+        "from os import getenv\nA = getenv('A')\n",
+        "from os import environ as e\nA = e['A']\n",
+    ],
+)
+@pytest.mark.parametrize(
+    "ruta", ["src/adapters/x/gateways/a.py", "src/infrastructure/settings/config.py"]
+)
+def test_entorno_solo_por_base_settings(tmp_path: Path, ruta: str, codigo: str) -> None:
+    """Ninguna forma de leer el entorno evita la validación de BaseSettings, tampoco en config.py."""
+    _write(tmp_path, ruta, codigo)
+    assert len(verify_no_os_environ_direct_access(tmp_path)) == 1
+
+
+def test_os_sin_entorno_esta_permitido(tmp_path: Path) -> None:
+    """Usar os para otra cosa no es una violación."""
+    _write(tmp_path, "src/infrastructure/cli/a.py", "import os\nfrom os import path\nA = os.sep\n")
+    assert verify_no_os_environ_direct_access(tmp_path) == []

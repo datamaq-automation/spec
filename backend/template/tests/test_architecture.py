@@ -601,57 +601,63 @@ def verify_no_raw_sql_formatting(root_dir: Path | None = None) -> list[str]:
 
 
 # ==============================================================================
-# 3. Verificación de Gobernanza de Entorno: Cero os.environ / os.getenv fuera de Settings
+# 3. Verificación de Gobernanza de Entorno: Cero os.environ / os.getenv en src/
 # ==============================================================================
 
 
+_LECTORES_DE_ENTORNO = frozenset({"environ", "environb", "getenv", "getenvb"})
+
+
+def _accesos_al_entorno(tree: ast.AST) -> list[tuple[str, int]]:
+    """Lecturas del entorno por os.*, con alias o con `from os import ...`."""
+    alias_de_os = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.name == "os"
+    }
+    accesos: list[tuple[str, int]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "os" and not node.level:
+            accesos.extend(
+                (alias.name, node.lineno)
+                for alias in node.names
+                if alias.name in _LECTORES_DE_ENTORNO
+            )
+        elif (
+            isinstance(node, ast.Attribute)
+            and node.attr in _LECTORES_DE_ENTORNO
+            and isinstance(node.value, ast.Name)
+            and node.value.id in alias_de_os
+        ):
+            accesos.append((node.attr, node.lineno))
+    return accesos
+
+
 def verify_no_os_environ_direct_access(root_dir: Path | None = None) -> list[str]:
-    """Exige que las variables de entorno se consuman exclusivamente a través de Settings."""
+    """Exige que las variables de entorno entren solo por Settings(BaseSettings), que las valida."""
     root = root_dir or find_project_root()
     src_dir = root / "src"
-    errors: list[str] = []
-
     if not src_dir.exists():
         return []
 
-    for current_root, _, files in os.walk(src_dir):
-        for file in files:
-            if not file.endswith(".py"):
-                continue
+    exceptions, errors = _load_exceptions(root, "test_no_os_environ_direct_access")
+    used: set[tuple[str, str]] = set()
 
-            full_path = Path(current_root) / file
-            rel_path = full_path.relative_to(root).as_posix()
+    for full_path in sorted(src_dir.rglob("*.py")):
+        tree = parse_ast_safely(full_path)
+        if not tree:
+            continue
+        rel_path = full_path.relative_to(root).as_posix()
+        previos = len(errors)
+        for nombre, lineno in _accesos_al_entorno(tree):
+            errors.append(
+                f"[GOBERNANZA ENTORNO] {rel_path}:{lineno}: Acceso directo a 'os.{nombre}'. Declare un campo en Settings(BaseSettings), en src/infrastructure/settings/config.py."
+            )
+        _descartar_exentos(errors, previos, rel_path, exceptions, used)
 
-            # Permitir lectura directa de entorno únicamente en el módulo central de Settings
-            if "src/infrastructure/settings/" in rel_path:
-                continue
-
-            tree = parse_ast_safely(full_path)
-            if not tree:
-                continue
-
-            for node in ast.walk(tree):
-                # Detectar os.getenv(...)
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                    if (
-                        isinstance(node.func.value, ast.Name)
-                        and node.func.value.id == "os"
-                        and node.func.attr == "getenv"
-                    ):
-                        errors.append(
-                            f"[GOBERNANZA ENTORNO] {rel_path}:{node.lineno}: Acceso directo a 'os.getenv()'. Centralice la configuración en Settings (src/infrastructure/settings/config.py)."
-                        )
-                # Detectar os.environ[...]
-                elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute):
-                    if (
-                        isinstance(node.value.value, ast.Name)
-                        and node.value.value.id == "os"
-                        and node.value.attr == "environ"
-                    ):
-                        errors.append(
-                            f"[GOBERNANZA ENTORNO] {rel_path}:{node.lineno}: Acceso directo a 'os.environ'. Centralice la configuración en Settings (src/infrastructure/settings/config.py)."
-                        )
-
+    errors.extend(_expired_exception_errors(exceptions, used))
     return errors
 
 
@@ -735,7 +741,7 @@ def test_no_raw_sql_formatting():
 
 
 def test_no_os_environ_direct_access():
-    """Restricción 3: Prohibido acceder a os.environ u os.getenv fuera de Settings."""
+    """Restricción 3: Prohibido acceder a os.environ u os.getenv en src/: el entorno entra por BaseSettings."""
     errors = verify_no_os_environ_direct_access()
     assert not errors, (
         f"\n❌ Se detectaron {len(errors)} accesos no centralizados al entorno:\n\n"
@@ -1426,7 +1432,7 @@ def main() -> None:
             verify_no_raw_sql_formatting(),
         ),
         (
-            "3. Gobernanza de Entorno: Cero os.environ/getenv fuera de Settings",
+            "3. Gobernanza de Entorno: Cero os.environ/getenv en src/",
             verify_no_os_environ_direct_access(),
         ),
         ("4. Aislamiento de Dominio Puro (Core Agnóstico)", verify_domain_isolation()),
