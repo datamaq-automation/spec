@@ -30,7 +30,9 @@ def _run_init_sh(*args: str) -> subprocess.CompletedProcess[str]:
 def test_init_fullstack_creates_monorepo_and_passes_gauntlet(tmp_path: Path) -> None:
     """init.sh fullstack crea backend/, frontend/, archivos raíz y pasa ambos guanteletes."""
     result = _run_init_sh("fullstack", str(tmp_path))
-    assert result.returncode == 0, f"init.sh falló:\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+    assert result.returncode == 0, (
+        f"init.sh falló:\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+    )
 
     # Subproyectos con sus respectivas especificaciones SRS
     assert (tmp_path / "backend" / "docs" / "srs-spec-backend-fastapi.md").is_file()
@@ -87,7 +89,9 @@ def test_init_fullstack_fails_when_project_already_exists(
 def test_init_fullstack_upgrade_updates_validators(tmp_path: Path) -> None:
     """init.sh fullstack --upgrade actualiza validadores en backend/tests/ y frontend/scripts/."""
     init_res = _run_init_sh("fullstack", str(tmp_path))
-    assert init_res.returncode == 0, f"Setup inicial falló:\n{init_res.stdout}\n{init_res.stderr}"
+    assert init_res.returncode == 0, (
+        f"Setup inicial falló:\n{init_res.stdout}\n{init_res.stderr}"
+    )
 
     backend_validator = tmp_path / "backend" / "tests" / "test_architecture.py"
     frontend_validator = tmp_path / "frontend" / "scripts" / "test_architecture.mjs"
@@ -100,8 +104,12 @@ def test_init_fullstack_upgrade_updates_validators(tmp_path: Path) -> None:
         f"init.sh --upgrade falló:\nSTDOUT:\n{upgrade_res.stdout}\nSTDERR:\n{upgrade_res.stderr}"
     )
 
-    assert "stale backend validator" not in backend_validator.read_text(encoding="utf-8")
-    assert "stale frontend validator" not in frontend_validator.read_text(encoding="utf-8")
+    assert "stale backend validator" not in backend_validator.read_text(
+        encoding="utf-8"
+    )
+    assert "stale frontend validator" not in frontend_validator.read_text(
+        encoding="utf-8"
+    )
     assert (tmp_path / "backend" / "tests" / "test_god_components.py").is_file()
     assert (tmp_path / "backend" / "tests" / "test_clean_design.py").is_file()
     assert (tmp_path / "frontend" / "scripts" / "test_god_components.mjs").is_file()
