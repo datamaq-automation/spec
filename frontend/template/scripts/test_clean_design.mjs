@@ -34,20 +34,13 @@ function findProjectRoot(startPath = null) {
     }
   }
 
+  const defaultRoot = resolve(__dirname, '..')
   let scriptCurrent = __dirname
   while (true) {
     if (existsSync(join(scriptCurrent, 'src'))) return scriptCurrent
     const parent = dirname(scriptCurrent)
-    if (parent === scriptCurrent) break
+    if (parent === scriptCurrent) return defaultRoot
     scriptCurrent = parent
-  }
-
-  let current = resolve(process.cwd())
-  while (true) {
-    if (existsSync(join(current, 'src'))) return current
-    const parent = dirname(current)
-    if (parent === current) return resolve(process.cwd())
-    current = parent
   }
 }
 

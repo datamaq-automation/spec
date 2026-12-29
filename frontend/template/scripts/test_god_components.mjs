@@ -38,21 +38,14 @@ function findProjectRoot(startPath = null) {
     }
   }
 
-  // Priorizar ancestros del directorio del script
+  // Resolver relativo al directorio del script (scripts/..), sin depender de process.cwd()
+  const defaultRoot = resolve(__dirname, "..")
   let scriptCurrent = __dirname
   while (true) {
     if (existsSync(join(scriptCurrent, "src"))) return scriptCurrent
     const parent = dirname(scriptCurrent)
-    if (parent === scriptCurrent) break
+    if (parent === scriptCurrent) return defaultRoot
     scriptCurrent = parent
-  }
-
-  let current = resolve(process.cwd())
-  while (true) {
-    if (existsSync(join(current, "src"))) return current
-    const parent = dirname(current)
-    if (parent === current) return resolve(process.cwd())
-    current = parent
   }
 }
 
@@ -79,6 +72,88 @@ function countLines(content) {
     return s.length > 0 && !s.startsWith("//") && !s.startsWith("/*") && !s.startsWith("*")
   }).length
   return { total, code }
+}
+
+function countFunctionLines(content, startIndex) {
+  let i = startIndex
+  const len = content.length
+  let inSingle = false
+  let inDouble = false
+  let inTemplate = false
+  let inLineComment = false
+  let inBlockComment = false
+  let parenDepth = 0
+  let seenParamsEnd = false
+  let braceDepth = 0
+  let bodyStart = -1
+
+  while (i < len) {
+    const ch = content[i]
+    const next = i + 1 < len ? content[i + 1] : ''
+
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false
+      i++
+      continue
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false
+        i += 2
+        continue
+      }
+      i++
+      continue
+    }
+    if (inSingle) {
+      if (ch === '\\') { i += 2; continue }
+      if (ch === "'") inSingle = false
+      i++
+      continue
+    }
+    if (inDouble) {
+      if (ch === '\\') { i += 2; continue }
+      if (ch === '"') inDouble = false
+      i++
+      continue
+    }
+    if (inTemplate) {
+      if (ch === '\\') { i += 2; continue }
+      if (ch === '`') inTemplate = false
+      i++
+      continue
+    }
+
+    if (ch === '/' && next === '/') { inLineComment = true; i += 2; continue }
+    if (ch === '/' && next === '*') { inBlockComment = true; i += 2; continue }
+    if (ch === "'") { inSingle = true; i++; continue }
+    if (ch === '"') { inDouble = true; i++; continue }
+    if (ch === '`') { inTemplate = true; i++; continue }
+
+    if (bodyStart === -1) {
+      if (ch === '(') {
+        parenDepth++
+      } else if (ch === ')') {
+        if (parenDepth > 0) parenDepth--
+        if (parenDepth === 0) seenParamsEnd = true
+      } else if (ch === '{' && (seenParamsEnd || parenDepth === 0)) {
+        bodyStart = i
+        braceDepth = 1
+      }
+    } else {
+      if (ch === '{') {
+        braceDepth++
+      } else if (ch === '}') {
+        braceDepth--
+        if (braceDepth === 0) {
+          return content.slice(startIndex, i + 1).split('\n').length
+        }
+      }
+    }
+    i++
+  }
+
+  return content.slice(startIndex).split('\n').length
 }
 
 function analyzeFile(file, root, thresholds) {
@@ -118,9 +193,7 @@ function analyzeFile(file, root, thresholds) {
     const funcName = fm[1]
     const startIndex = fm.index || 0
     const linesBefore = content.slice(0, startIndex).split('\n').length
-    const rest = content.slice(startIndex)
-    const linesInRest = rest.split('\n').length
-    const funcLines = Math.min(linesInRest, 40)
+    const funcLines = countFunctionLines(content, startIndex)
 
     const isGodFunc = funcLines > thresholds.maxFuncLines
     functions.push({

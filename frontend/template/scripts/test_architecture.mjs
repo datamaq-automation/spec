@@ -8,26 +8,27 @@
  * (TypeScript + Vue) usando únicamente la librería estándar de Node.js (zero-dependencies).
  *
  * Batería de Pruebas ("The Constraint Gauntlet"):
- *   1. check_layer_dependencies:
+ *   1. Seguridad & Secretos (Cero hardcoded) — checkNoHardcodedSecrets
+ *   2. Seguridad OWASP (Cero v-html no sanitizado / XSS) — checkNoUnsafeVHtml
+ *   3. Integridad de Entorno Vite (Prefijo VITE_ en variables cliente) — checkViteEnvPrefix
+ *   4. Jerarquía Vertical de Capas (Feature-Sliced Design) — checkVerticalLayerHierarchy:
  *      - shared no importa de core, features ni app.
  *      - core no importa de features ni app.
  *      - features no importa de app ni de otras features (solo core y shared).
  *      - app puede importar de features, core y shared (nunca al revés).
- *   2. check_no_explicit_any:
- *      - Prohíbe terminantemente `any`, `@ts-ignore`, `@ts-nocheck` y `@ts-expect-error`.
- *   3. check_barrel_control:
- *      - Prohíbe re-exports en cascada (`export *`) fuera de `features/`.
- *   4. check_absolute_imports:
- *      - Prohíbe imports relativos entre capas (`../`); exige el alias `@/`.
- *   5. check_no_hardcoded_secrets:
- *      - Detecta API keys, tokens JWT o credenciales quemadas en código fuente.
- *   6. check_no_vue_in_core:
- *      - Capa core 100% TypeScript puro (cero componentes .vue).
- *   7. check_relative_path_headers:
- *      - Exige que todo archivo comience con un comentario de su ruta relativa exacta.
+ *   5. Aislamiento Horizontal de Dominio (Cross-Feature Imports) — checkCrossFeatureImports
+ *   6. Capa Core 100% .ts (Cero .vue en core/) — checkNoVueInCore
+ *   7. Tipado Estricto (Cero `any` explícito) — checkNoExplicitAny
+ *   8. Integridad del Compilador (Cero supresiones @ts-ignore/@ts-nocheck) — checkNoTypeSuppression
+ *   9. Imports Absolutos (alias @/) — checkAbsoluteImports
+ *  10. Control de Barriles (export *) — checkBarrelControl
+ *  11. Observabilidad y Cero Console.log No Estructurado — checkObservability
+ *  12. Semántica UI/UX e Interactividad (Role & Tabindex) — checkUIInteractiveSemantics
+ *  13. Accesibilidad A11y en Medios e Imágenes — checkA11yMediaAccessibility
+ *  14. Cabecera de Path Relativo (Trazabilidad) — checkRelativePathHeaders
  *
  * Uso:
- *   - Como Script:  node test_architecture.mjs
+ *   - Como Script:  node scripts/test_architecture.mjs [ruta-proyecto]
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -50,21 +51,14 @@ function findProjectRoot(startPath = null) {
     }
   }
 
-  // Priorizar ancestros del directorio del script
+  // Resolver relativo al directorio del script (scripts/..), sin depender de process.cwd()
+  const defaultRoot = resolve(__dirname, '..')
   let scriptCurrent = __dirname
   while (true) {
     if (existsSync(join(scriptCurrent, 'src'))) return scriptCurrent
     const parent = dirname(scriptCurrent)
-    if (parent === scriptCurrent) break
+    if (parent === scriptCurrent) return defaultRoot
     scriptCurrent = parent
-  }
-
-  let current = resolve(process.cwd())
-  while (true) {
-    if (existsSync(join(current, 'src'))) return current
-    const parent = dirname(current)
-    if (parent === current) return resolve(process.cwd())
-    current = parent
   }
 }
 
@@ -550,7 +544,8 @@ function checkViteEnvPrefix(files, root) {
 // ==============================================================================
 
 function main() {
-  const root = findProjectRoot()
+  const cliTarget = process.argv.slice(2).find((arg) => !arg.startsWith('--')) || null
+  const root = findProjectRoot(cliTarget)
   const srcDir = join(root, 'src')
 
   console.log('='.repeat(70))
