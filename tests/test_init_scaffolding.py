@@ -23,6 +23,7 @@ def _run_init_sh(*args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,
     )
 
 
@@ -50,6 +51,7 @@ def test_init_fullstack_creates_monorepo_and_passes_gauntlet(tmp_path: Path) -> 
         capture_output=True,
         text=True,
         timeout=30,
+        check=False,
     )
     assert backend_arch.returncode == 0, (
         f"backend/tests/test_architecture.py falló:\n{backend_arch.stdout}\n{backend_arch.stderr}"
@@ -62,6 +64,7 @@ def test_init_fullstack_creates_monorepo_and_passes_gauntlet(tmp_path: Path) -> 
         capture_output=True,
         text=True,
         timeout=30,
+        check=False,
     )
     assert frontend_arch.returncode == 0, (
         f"frontend/scripts/test_architecture.mjs falló:\n{frontend_arch.stdout}\n{frontend_arch.stderr}"
