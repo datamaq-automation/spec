@@ -286,21 +286,21 @@ def scan_directory(
 # ==============================================================================
 
 
-def test_no_critical_god_files():
+def test_no_critical_god_files() -> None:
     """Pytest: Verifica que ningún archivo supere el umbral crítico de God File."""
     results = scan_directory()
     god_files = results["god_components"]["files"]
     assert not god_files, f"Se detectaron {len(god_files)} archivos Dios: {god_files}"
 
 
-def test_no_critical_god_classes():
+def test_no_critical_god_classes() -> None:
     """Pytest: Verifica que ninguna clase supere el umbral crítico de God Class."""
     results = scan_directory()
     god_classes = results["god_components"]["classes"]
     assert not god_classes, f"Se detectaron {len(god_classes)} clases Dios: {god_classes}"
 
 
-def test_no_critical_god_functions():
+def test_no_critical_god_functions() -> None:
     """Pytest: Verifica que ninguna función supere el umbral crítico de God Function."""
     results = scan_directory()
     god_funcs = results["god_components"]["functions"]

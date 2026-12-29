@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
 
-from tests.scripts import test_convenciones
 from tests.scripts.test_convenciones import verify_convenciones_scripts_shell
 
 
@@ -84,7 +84,7 @@ def test_sin_shellcheck_falla_solo_si_hay_scripts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Sin shellcheck instalado la revisión falla: no se saltea."""
-    monkeypatch.setattr(test_convenciones.shutil, "which", lambda _: None)
+    monkeypatch.setattr(shutil, "which", lambda _: None)
     assert verify_convenciones_scripts_shell(tmp_path) == []
 
     _write(tmp_path, "scripts/a.sh", _ENCABEZADO + "echo a\n")

@@ -15,7 +15,7 @@ try:
     from fastapi.testclient import TestClient
     from httpx import ASGITransport, AsyncClient
 
-    from src.main import app  # type: ignore[attr-defined]
+    from src.main import app
 except (ImportError, AttributeError):
     TestClient = None  # type: ignore[assignment,misc]
     ASGITransport = None  # type: ignore[assignment,misc]
