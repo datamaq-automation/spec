@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,7 @@ from tests.test_architecture import (
     verify_arbol_canonico,
     verify_domain_isolation,
     verify_function_return_types,
+    verify_jinja2_isolation,
     verify_no_absolute_external_paths_in_tests,
     verify_no_any_and_no_bare_collections,
     verify_ports_hygiene,
@@ -200,3 +203,103 @@ def test_rutas_absolutas_no_confunde_regex_ni_salidas(
     archivo.parent.mkdir(parents=True)
     archivo.write_text(f"X = {literal!r}\n", encoding="utf-8")
     assert bool(verify_no_absolute_external_paths_in_tests(tmp_path)) is es_ruta
+
+
+def test_pyrightconfig_includes_only_src_and_excludes_tests() -> None:
+    root = find_project_root()
+    data = json.loads((root / "pyrightconfig.json").read_text(encoding="utf-8"))
+    assert data["include"] == ["src"]
+    assert "tests" in data["exclude"]
+
+
+def test_pyproject_defines_mypy_coverage_and_architecture_ssg() -> None:
+    root = find_project_root()
+    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    tool = data["tool"]
+    assert tool["mypy"]["strict"] is True
+    assert tool["coverage"]["run"]["branch"] is True
+    assert "fail_under" in tool["coverage"]["report"]
+    assert tool["architecture"]["jinja2_mode"] == "ssg"
+
+
+def test_ci_script_exists_is_executable_and_isolates_pytest_with_env_i() -> None:
+    root = find_project_root()
+    ci_script = root / "scripts" / "ci.sh"
+    assert ci_script.is_file()
+    assert os.access(ci_script, os.X_OK)
+    content = ci_script.read_text(encoding="utf-8")
+    assert "env -i" in content
+    assert "pytest" in content
+
+
+@pytest.mark.parametrize("pyproject_content", [None, '[tool.architecture]\njinja2_mode = "ssg"\n'])
+def test_verify_jinja2_isolation_ssg_blocks_fastapi_templates(
+    tmp_path: Path, pyproject_content: str | None
+) -> None:
+    if pyproject_content is not None:
+        (tmp_path / "pyproject.toml").write_text(pyproject_content, encoding="utf-8")
+
+    routes = tmp_path / "src" / "infrastructure" / "fastapi" / "routes.py"
+    routes.parent.mkdir(parents=True, exist_ok=True)
+    routes.write_text(
+        "# src/infrastructure/fastapi/routes.py\n"
+        "from fastapi.templating import Jinja2Templates\n"
+        "from jinja2 import StrictUndefined\n\n"
+        "templates = Jinja2Templates(directory='templates', undefined=StrictUndefined)\n\n"
+        "def index(request: object) -> object:\n"
+        "    return templates.TemplateResponse('index.html', {'request': request})\n",
+        encoding="utf-8",
+    )
+
+    errors = verify_jinja2_isolation(tmp_path)
+    assert errors
+
+
+def test_verify_jinja2_isolation_ssr_allows_fastapi_routes_with_strict_undefined(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.architecture]\njinja2_mode = "ssr"\n',
+        encoding="utf-8",
+    )
+    routes = tmp_path / "src" / "infrastructure" / "fastapi" / "routes.py"
+    routes.parent.mkdir(parents=True, exist_ok=True)
+    routes.write_text(
+        "# src/infrastructure/fastapi/routes.py\n"
+        "from fastapi.templating import Jinja2Templates\n"
+        "from jinja2 import StrictUndefined\n\n"
+        "templates = Jinja2Templates(directory='templates', undefined=StrictUndefined)\n\n"
+        "def index(request: object) -> object:\n"
+        "    return templates.TemplateResponse('index.html', {'request': request})\n",
+        encoding="utf-8",
+    )
+
+    assert verify_jinja2_isolation(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "rel_path",
+    [
+        "src/domain/demo/entities.py",
+        "src/application/demo/use_case.py",
+        "src/adapters/demo/gateway.py",
+    ],
+)
+def test_verify_jinja2_isolation_ssr_blocks_domain_application_and_adapters(
+    tmp_path: Path, rel_path: str
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.architecture]\njinja2_mode = "ssr"\n',
+        encoding="utf-8",
+    )
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        f"# {rel_path}\n"
+        "from fastapi.templating import Jinja2Templates\n"
+        "import jinja2\n",
+        encoding="utf-8",
+    )
+
+    errors = verify_jinja2_isolation(tmp_path)
+    assert any(rel_path in err for err in errors)
