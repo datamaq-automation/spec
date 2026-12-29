@@ -102,6 +102,9 @@
 
 ```
 .
+├── AGENTS.md                                    # Instrucciones operativas para agentes IA (análogo a backend/template/)
+├── README.md                                    # Documentación operativa y guía rápida del proyecto
+├── run.sh                                       # Script de arranque local (dev/preview)
 ├── .env.local                                   # Variables de entorno (NUNCA en git)
 ├── .env.example                                 # Plantilla canónica de variables VITE_*
 ├── .gitignore                                   # Exclusiones estándar (ignora .env.local, node_modules, dist)
@@ -158,6 +161,12 @@
 ├── .prettierrc.json                             # Config Prettier
 ├── .prettierignore                              # Exclusiones de Prettier (docs/, validadores)
 ├── playwright.config.ts                         # Config Playwright (E2E)
+│
+├── scripts/
+│   ├── ci.sh                                    # Pipeline CI local (lint, type-check, arquitectura, tests)
+│   ├── test_architecture.mjs                    # Guantelete de arquitectura (14 baterías, zero-deps)
+│   ├── test_god_components.mjs                  # Auditoría de componentes/funciones dios
+│   └── test_clean_design.mjs                    # Detección de código muerto y sobreingeniería
 │
 └── tests/
     ├── unit/                                    # .test.ts — Vitest (lógica pura: composables, stores, services)
@@ -234,7 +243,8 @@ export default defineConfig({
 7. **Cero Secretos en el Cliente:**
    * Prohibido hardcodear tokens, API keys privadas o credenciales en `src/`. El bundle cliente solo expone lo estrictamente público.
 8. **Cabecera de Path Relativo (Trazabilidad):**
-   * Todo archivo fuente (`.ts`, `.tsx`, `.vue`, `.js`, `.jsx`, `.mjs`) en `src/`, `scripts/` y `tests/` debe comenzar con un comentario indicando su ruta relativa exacta respecto a la raíz del repositorio (e.g. `// src/main.ts` o `<!-- src/App.vue -->`).
+   * Todo archivo fuente (`.ts`, `.tsx`, `.vue`, `.js`, `.jsx`, `.mjs`) en `src/`, `scripts/` y `tests/` debe comenzar con un comentario indicando su ruta relativa exacta respecto a la raíz del proyecto frontend (e.g. `// src/main.ts` o `<!-- src/App.vue -->`).
+   * **Soporte `fullstack` / monorepo:** Los validadores (`scripts/test_architecture.mjs`, `test_god_components.mjs`, `test_clean_design.mjs`) resuelven su raíz relativa al directorio `frontend/` (no asumiendo `cwd` raíz), permitiendo convivir en `frontend/` dentro de un monorepo `fullstack`.
 
 ---
 
@@ -247,6 +257,8 @@ export default defineConfig({
 Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro de un marco de verificación estricto, automatizado y determinista donde ningún código se fusiona a producción sin superar el 100% de los invariantes formales.
 
 ### 5.2. Las 14 Baterías del Guantelete (`test_architecture.mjs`)
+> **Implementación zero-deps:** Las **14 baterías** ya están implementadas en `scripts/test_architecture.mjs` (el docstring del script y `README.md` deben reflejar **14**, no 7). Se descarta delegar estas reglas a ESLint para mantener ejecución determinista *zero-deps* sin requerir `node_modules`. El script resuelve su raíz relativa al directorio `frontend/` (no asumiendo `cwd` raíz) para soportar monorepos `fullstack`.
+
 1. **`check_no_hardcoded_secrets`:** Detecta y bloquea API keys, tokens JWT o credenciales quemadas en código fuente.
 2. **`check_no_unsafe_v_html`:** Prohíbe el uso de directivas `v-html` no sanitizadas para prevenir vectores de XSS (OWASP).
 3. **`check_vite_env_prefix`:** Garantiza que las variables de entorno cliente consumidas vía `import.meta.env` cumplan con el prefijo obligatorio `VITE_*`.
@@ -262,14 +274,15 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 13. **`check_a11y_media_accessibility`:** Exige el atributo `alt` en todas las etiquetas `<img>` para compatibilidad con lectores de pantalla.
 14. **`check_relative_path_headers`:** Exige que todo archivo `.ts`, `.tsx`, `.vue`, `.js`, `.jsx`, `.mjs` en `src/`, `scripts/` y `tests/` comience con un comentario indicando su ruta relativa exacta.
 
-### 5.3. Detección Determinística de Código Muerto y Sobreingeniería (`scripts/test_clean_design.mjs`)
-Analiza la estructura de la SPA para prevenir deuda técnica y abstracciones prematuras:
-1. **`UNREACHABLE_FILE`:** Detecta archivos huérfanos en `src/` no alcanzables desde `main.ts`, router, `App.vue` ni suites de tests.
-2. **`EMPTY_SHELL_COMPONENT`:** Identifica componentes `.vue` redundantes que solo encapsulan un componente hijo sin lógica, props ni eventos.
-3. **`UNUSED_PROP`:** Identifica propiedades declaradas en `defineProps<{ ... }>` de componentes Vue SFC que jamás son consumidas en la plantilla ni en el script.
-4. **`SPECULATIVE_MICRO_FILE`:** Detecta archivos `.ts` micro-fragmentados (< 8 LOC, excluyendo barriles y `.d.ts`).
+### 5.3. Detección Determinística de Componentes Dios, Código Muerto y Sobreingeniería
+* **`scripts/test_god_components.mjs`:** Audita tamaño de SFC (`.vue`) y longitud de funciones. El conteo de líneas por función usa **balanceo de llaves `{...}`** (sin truncamiento heurístico a 40 líneas) para que el umbral `maxFuncLines = 60` sea efectivo.
+* **`scripts/test_clean_design.mjs`:** Analiza la estructura de la SPA para prevenir deuda técnica y abstracciones prematuras:
+  1. **`UNREACHABLE_FILE`:** Detecta archivos huérfanos en `src/` no alcanzables desde `main.ts`, router, `App.vue` ni suites de tests.
+  2. **`EMPTY_SHELL_COMPONENT`:** Identifica componentes `.vue` redundantes que solo encapsulan un componente hijo sin lógica, props ni eventos.
+  3. **`UNUSED_PROP`:** Identifica propiedades declaradas en `defineProps<{ ... }>` de componentes Vue SFC que jamás son consumidas en la plantilla ni en el script.
+  4. **`SPECULATIVE_MICRO_FILE`:** Detecta archivos `.ts` micro-fragmentados (< 8 LOC, excluyendo barriles y `.d.ts`).
 
-Soporta ejecución humana (`node scripts/test_clean_design.mjs` o `npm run audit:clean`), modo estricto para CI (`--strict`) y salida estructurada para agentes IA (`--json`).
+Ambos scripts soportan ejecución humana (`node scripts/test_clean_design.mjs` o `npm run audit:clean`), modo estricto para CI (`--strict`) y salida estructurada para agentes IA (`--json`), y resuelven su raíz relativa al directorio `frontend/` (no asumiendo `cwd` raíz) para convivir en monorepos `fullstack`.
 
 ### 5.4. Estándares de Calidad, Trazabilidad & Commits Atómicos
 * **Marco de Referencia:** Alineación con buenas prácticas de calidad de producto (ISO/IEC 25010), accesibilidad (WCAG 2.1) y seguridad de la información (ISO/IEC 27001).
@@ -290,9 +303,11 @@ Soporta ejecución humana (`node scripts/test_clean_design.mjs` o `npm run audit
     * `perf`: Optimizaciones de renderizado, bundle size o tiempos de carga.
     * `style`: Ajustes cosméticos o de formato sin impacto funcional.
 
-### 5.5. Matriz de Verificación Automatizada Previa a Despliegues
+### 5.5. Gobernanza Operativa & Matriz de Verificación Automatizada Previa a Despliegues
 
-Todos los cambios deben superar el 100% de la siguiente batería de comandos antes de integrarse a la rama principal o desplegarse a producción:
+* **Artefactos de Gobernanza Obligatorios:** `frontend/template/` debe incluir `AGENTS.md`, `README.md`, `run.sh` y `scripts/ci.sh` (análogos a `backend/template/`), garantizando paridad operativa y ejecución reproducible en CI/local.
+
+Todos los cambios deben superar el 100% de la siguiente batería de comandos (orquestada vía `scripts/ci.sh`) antes de integrarse a la rama principal o desplegarse a producción:
 
 ```bash
 # 1. Linter

@@ -2,7 +2,7 @@
 
 Este repositorio provee las herramientas y plantillas estándar para diseñar, gobernar y validar proyectos de software bajo los paradigmas **Spec-Driven Development (SDD)**, **Clean Architecture / Feature-Sliced Design**, **Domain-Driven Design (DDD)** y la filosofía de **restricciones extremas (*Constraint Gauntlet*)** de Robert C. Martin ("Uncle Bob").
 
-Incluye plantillas SSOT (*Single Source of Truth*) para **backend**, **frontend** y **firmware**, cada una con su validador de arquitectura estático de cero dependencias.
+Incluye plantillas SSOT (*Single Source of Truth*) para **backend**, **frontend**, **fullstack** (monorepo) y **firmware**, cada una con su validador de arquitectura estático de cero dependencias.
 
 ---
 
@@ -20,6 +20,9 @@ curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/script
 # Para Frontend (Vue 3 + Vite + FSD)
 curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- frontend mi-frontend-app
 
+# Para Fullstack (Monorepo backend/ + frontend/)
+curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- fullstack mi-app-fullstack
+
 # Para Firmware (ESP32 + Arduino + Clean Architecture)
 curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- firmware mi-firmware
 
@@ -35,6 +38,9 @@ curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/script
 # Para Frontend (Vue 3 + Vite + FSD)
 & ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.ps1).Content)) -Type frontend -TargetDir mi-frontend-app
 
+# Para Fullstack (Monorepo backend/ + frontend/)
+& ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.ps1).Content)) -Type fullstack -TargetDir mi-app-fullstack
+
 # Para Firmware (ESP32 + Arduino + Clean Architecture)
 & ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.ps1).Content)) -Type firmware -TargetDir mi-firmware
 
@@ -48,9 +54,19 @@ Si tu repositorio ya cuenta con una versión anterior o ya personalizaste tus ar
 ```bash
 # Linux / macOS (Bash)
 curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- backend . --upgrade
+curl -fsSL https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.sh | bash -s -- fullstack . --upgrade
 
 # Windows (PowerShell)
 & ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.ps1).Content)) -Type backend -TargetDir . -Upgrade
+& ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/datamaq-automation/spec/main/scripts/init.ps1).Content)) -Type fullstack -TargetDir . -Upgrade
+```
+
+**Estructura resultante del perfil `fullstack` (monorepo):**
+```text
+mi-app-fullstack/
+├── .gitignore
+├── backend/     # Scaffolding completo de FastAPI + Clean Architecture (src/, tests/, docs/)
+└── frontend/    # Scaffolding completo de Vue 3 + Vite + FSD (src/, scripts/, docs/)
 ```
 
 ##### ⚠️ Sobreescritura Forzada con Backup Automático (`--force` / `-Force`)
@@ -163,17 +179,24 @@ python3 tests/test_architecture.py
 
 ---
 
-## 🧪 Frontend — Las 7 Baterías del Guantelete (`test_architecture.mjs`)
+## 🧪 Frontend — Las 14 Baterías del Guantelete (`test_architecture.mjs`)
 
 El archivo [`frontend/template/scripts/test_architecture.mjs`](frontend/template/scripts/test_architecture.mjs) analiza estáticamente el árbol de archivos de `src/`, `scripts/` y `tests/` (TypeScript + Vue) con **cero dependencias externas**:
 
-1. **`check_layer_dependencies()`:** Valida la regla de dependencia de capas FSD (`shared` puro, `core` acotado, `features` desacopladas, `app` orquestadora).
-2. **`check_no_explicit_any()`:** Prohíbe `any`, `@ts-ignore`, `@ts-nocheck` y `@ts-expect-error` en `src/`.
-3. **`check_barrel_control()`:** Solo permite `index.ts` como barril de API pública dentro de `features/`; prohíbe `export *` en cascada fuera de ese contexto.
-4. **`check_absolute_imports()`:** Prohíbe imports relativos entre capas (`../`), exigiendo el alias `@/`.
-5. **`check_no_hardcoded_secrets()`:** Detecta y bloquea API keys, tokens JWT o credenciales quemadas en código fuente.
-6. **`check_no_vue_in_core()`:** Garantiza que `src/core/` sea 100% TypeScript puro (.ts) prohibiendo componentes `.vue`.
-7. **`check_relative_path_headers()`:** Exige que todo archivo `.ts`, `.js`, `.mjs`, `.vue` en `src/`, `scripts/` y `tests/` comience con un comentario de su ruta relativa exacta.
+1. **`check_no_hardcoded_secrets()`:** Detecta y bloquea API keys, tokens JWT o credenciales quemadas en código fuente.
+2. **`check_no_unsafe_v_html()`:** Prohíbe el uso de directivas `v-html` no sanitizadas para prevenir vectores de XSS (OWASP).
+3. **`check_vite_env_prefix()`:** Garantiza que las variables de entorno cliente consumidas vía `import.meta.env` cumplan con el prefijo obligatorio `VITE_*`.
+4. **`check_vertical_layer_hierarchy()`:** Valida la dirección descendente de capas FSD (`app` → `features` → `core` → `shared`).
+5. **`check_cross_feature_imports()`:** Bloquea acoplamiento horizontal directo entre features (`features/foo` ↛ `features/bar`).
+6. **`check_no_vue_in_core()`:** Garantiza que `src/core/` sea 100% TypeScript puro (`.ts`), prohibiendo componentes `.vue`.
+7. **`check_no_explicit_any()`:** Prohíbe terminantemente el tipo `any` explícito (`: any`, `<any>`, `as any`).
+8. **`check_no_type_suppression()`:** Bloquea directivas de escape al compilador (`@ts-ignore`, `@ts-nocheck`, `@ts-expect-error`).
+9. **`check_absolute_imports()`:** Prohíbe imports relativos entre capas (`../`), exigiendo el alias `@/`.
+10. **`check_barrel_control()`:** Prohíbe `export *` en cascada fuera de `features/`; el barril de API pública solo se permite en `features/{feature}/index.ts`.
+11. **`check_observability()`:** Prohíbe el uso de `console.log` no estructurado en código de producción (`src/`).
+12. **`check_ui_interactive_semantics()`:** Exige atributos `role="button"` y `tabindex` en elementos no interactivos (`<div>`, `<span>`) con `@click`.
+13. **`check_a11y_media_accessibility()`:** Exige el atributo `alt` en todas las etiquetas `<img>` para compatibilidad con lectores de pantalla.
+14. **`check_relative_path_headers()`:** Exige que todo archivo `.ts`, `.tsx`, `.vue`, `.js`, `.jsx`, `.mjs` en `src/`, `scripts/` y `tests/` comience con un comentario de su ruta relativa exacta.
 
 ### Modo de Ejecución:
 

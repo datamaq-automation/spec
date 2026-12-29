@@ -194,6 +194,7 @@
 │   │       │   └── {nombre_presentador}.py      # class {NombreEntidad}Presenter
 │   │       └── gateways/                        # Implementan puertos sin base de datos (APIs, correo, archivos, reloj)
 │   │           └── {tecnologia}_{servicio}.py   # class {Tecnologia}{Servicio}Port (implementa domain/.../ports.py)
+│   │       └── migraciones_sql/                 # (Cuando aplique) Scripts SQL versionados (*.sql) aplicados al arranque/migración
 │   │
 │   ├── infrastructure/                          # CÍRCULO 4: Frameworks & Drivers (Detalles Externos; perfiles fastapi / cli / worker)
 │   │   ├── fastapi/                             # (Cuando aplique — perfil HTTP) Mecanismo de entrega Web
@@ -210,7 +211,7 @@
 │   │   │   ├── __init__.py                      # (0 bytes obligatorio)
 │   │   │   ├── entorno.py                       # crear_entorno() -> Environment (único) y renderizar(plantilla, contexto) -> str
 │   │   │   └── sitio.py                         # Pagina(plantilla, salida, datos), PAGINAS y ARCHIVOS_A_MANO
-│   │   ├── {orm_driver_dir}/                    # Persistencia concreta (ej. sqlalchemy)
+│   │   ├── {orm_driver_dir}/                    # Persistencia concreta (ej. sqlalchemy, sqlite/, mysql/, postgres/)
 │   │   │   ├── models/                          # DeclarativeBase y esquemas de tablas
 │   │   │   └── repositories/                    # Implementaciones concretas de los puertos de persistencia de domain/.../ports.py
 │   │   ├── {tech}/                              # Drivers o adaptadores técnicos por perfil/worker (ej. mqtt/, subprocess_runner/, {broker_driver_dir}/)
@@ -268,9 +269,10 @@ El árbol indica **dónde va cada cosa**, no qué debe existir. Lo **requerido**
 | `infrastructure/fastapi/` y `routers/` | El sistema expone HTTP (perfil `fastapi`). |
 | `dependencies.py` | Los routers necesitan inyección de dependencias. |
 | `infrastructure/composicion/` | 2 o más entradas (HTTP, CLI, MQTT, tareas) arman casos de uso (ver "Composición"). |
-| `infrastructure/cli/` | Hay puntos de entrada por línea de comandos (perfil `cli`). |
+| `infrastructure/cli/` | Hay puntos de entrada por línea de comandos (perfil `cli`) o tareas operativas/programadas. |
 | `infrastructure/{tech}/` | El perfil (`worker`, `cli`, `fastapi`) usa drivers o adaptadores técnicos dedicados (`mqtt/`, `subprocess_runner/`, etc.). |
-| `{orm_driver_dir}/` | Hay persistencia. |
+| `{orm_driver_dir}/` | Hay persistencia (`sqlalchemy/`, `sqlite/`, `mysql/`, `postgres/`). |
+| `adapters/{ctx}/migraciones_sql/` | Hay migraciones SQL explícitas (`*.sql`) versionadas por contexto. |
 | `{broker_driver_dir}/` | Hay mensajería. |
 | `settings/logger.py` | El sistema emite logs propios. |
 | `unit/`, `integration/`, `e2e/` | Hay pruebas de ese nivel. |
@@ -523,14 +525,15 @@ def get_registrar_venta(sesion: Session = Depends(get_sesion)) -> RegistrarVenta
 
 #### Plantillas con Jinja2
 
-Jinja2 arma todo el HTML o texto que produce el backend. Tiene dos usos y ninguno es una respuesta HTTP: FastAPI no renderiza plantillas en cada request.
+Jinja2 arma todo el HTML o texto que produce el backend. Soporta modo **`ssg`** (por defecto en `[tool.architecture] jinja2_mode = "ssg"` de `pyproject.toml`) y modo **`ssr`** (`jinja2_mode = "ssr"`):
 
 | Uso | Cuándo se renderiza | Quién la renderiza | Plantillas | Resultado |
 | :--- | :--- | :--- | :--- | :--- |
-| Sitio estático | Antes del despliegue | `cli/generar_sitio.py` | `templates/sitio/` | `public/{pagina}.html`, en git |
+| Sitio estático (`ssg`) | Antes del despliegue | `cli/generar_sitio.py` | `templates/sitio/` | `public/{pagina}.html`, en git |
 | Salidas en ejecución (correos, informes) | Cuando lo pide un caso de uso | Un gateway de `adapters/` | `templates/{tipo_de_salida}/` | Un `str` que el gateway envía o guarda |
+| Respuestas HTTP dinámicas (`ssr`, opt-in) | En cada request (solo con `jinja2_mode = "ssr"`) | `infrastructure/fastapi/` o `infrastructure/plantillas/` | `templates/` | `TemplateResponse` con `StrictUndefined` |
 
-Un proyecto puede tener uno de los dos usos, los dos o ninguno.
+Un proyecto puede tener uno de estos usos, varios o ninguno. En proyectos API/SSG (`jinja2_mode = "ssg"`), FastAPI no renderiza plantillas en cada request.
 
 **Entorno único (`infrastructure/plantillas/entorno.py`):**
 * `crear_entorno()` es el único `jinja2.Environment` del proyecto y fija las opciones de todas las plantillas:
@@ -760,6 +763,18 @@ Este spec es para un proyecto backend: el JS es el de las páginas que genera co
 
 ---
 
+#### Persistencia SQLite/Postgres/MySQL y Tareas Operativas
+
+* **Repositorios por motor (`src/infrastructure/{sqlite,mysql,postgres}/`):** Las implementaciones concretas de los puertos de persistencia (`domain/{ctx}/ports.py`) viven en `src/infrastructure/{motor}/repositories/` (o `src/infrastructure/sqlalchemy/repositories/` cuando se abstrae con ORM).
+* **Migraciones SQL (`src/adapters/{ctx}/migraciones_sql/*.sql`):** Cuando el proyecto gestiona DDL/migraciones en SQL puro por contexto, los scripts `.sql` se versionan en `src/adapters/{ctx}/migraciones_sql/` y se ejecutan de forma idempotente al arranque o mediante CLI.
+* **SQLite en producción:** Cuando se opera SQLite en producción:
+  * Activar modo **WAL** (`PRAGMA journal_mode=WAL;`), `PRAGMA synchronous=NORMAL;` y `PRAGMA busy_timeout=5000;`.
+  * Proteger el arranque y las migraciones con un **lock de arranque** (ej. `fcntl.flock` o lockfile exclusivo) para evitar carreras entre workers.
+  * Realizar **respaldos en caliente** usando la API de backup de SQLite (`sqlite3.Connection.backup` o `sqlite3 ... ".backup ..."`) hacia la carpeta de respaldos (ignorada en git); nunca copiar el archivo `.db` en caliente con `cp`.
+* **Tareas programadas y operativas (`src/infrastructure/cli/`):** Toda tarea programada (cron, systemd timer, respaldos, purgas, migraciones) se implementa como módulo en `src/infrastructure/cli/` invocando casos de uso o controladores. Se evita crear carpetas puente paralelas como `operacion/` fuera del árbol canónico.
+
+---
+
 #### Scripts de shell
 
 Son opcionales. Bash encadena comandos externos; la lógica va en Python.
@@ -810,6 +825,8 @@ set -euo pipefail
 * **Variables:** la configuración entra por argumentos o por variables de entorno. Una variable obligatoria se lee con `"${NOMBRE:?falta NOMBRE}"`. Ningún script contiene secretos.
 * **Archivos temporales:** se crean con `mktemp -d` y se borran con `trap 'rm -rf "$tmp"' EXIT`.
 * **División:** un script de más de 400 líneas (sin contar vacías ni comentarios) pasa lo repetido a funciones de `scripts/lib/`, o su lógica a una CLI de Python.
+
+* **Aislamiento de CI (`scripts/ci.sh`):** El ejecutor local/CI `scripts/ci.sh` corre la suite de pruebas en un entorno limpio mediante `env -i` (por ejemplo, `env -i PATH="$VENV_BIN:/usr/bin:/bin" HOME="$TMP_HOME" pytest`) para garantizar que ningún test dependa implícitamente de `.env`, credenciales locales ni variables de entorno del host.
 
 **Verificación:**
 * **shellcheck es obligatorio:** `shellcheck -x -S warning` sobre todo lo que listan `git ls-files '*.sh' '.githooks/*'`, nunca sobre una lista escrita a mano. Si shellcheck no está instalado, el CI falla. Cada `# shellcheck disable=` lleva en la línea anterior un comentario con el motivo.
@@ -951,10 +968,11 @@ Este spec y `docs/guia-andamiaje-proyectos.md`, que copia `init.sh`, están exen
    * **Las excepciones caducan solas:** cada test, al terminar, falla si una excepción de su regla no se usó, porque la ruta ya cumple o ya no existe. El mensaje pide borrarla. Así la lista solo tiene deuda real.
    * `tests/excepciones.py` se crea con la primera excepción. Sin el archivo, no hay excepciones.
 
-10. **Jinja2 Solo en `infrastructure/plantillas/` (cuando aplique):**
-   * Cuando el proyecto utilice Jinja2 o plantillas en FastAPI, solo `src/infrastructure/plantillas/` importa `jinja2`, y su entorno usa `StrictUndefined`. Los gateways y la CLI reciben `renderizar` por constructor o argumento.
-   * Quedan prohibidos `fastapi.templating`, `Jinja2Templates` y `TemplateResponse`: ninguna ruta renderiza plantillas en cada request.
-   * Ningún texto literal de `src/` contiene `<!DOCTYPE` ni `<html` (sin distinguir mayúsculas): un documento HTML completo sale de una plantilla con autoescape. Los fragmentos armados en Python escapan cada valor con `html.escape`, que sigue permitido.
+10. **Jinja2 Solo en `infrastructure/plantillas/` (cuando aplique, parametrizado por `jinja2_mode`):**
+   * El comportamiento se parametriza en `pyproject.toml` mediante `[tool.architecture] jinja2_mode = "ssg" | "ssr"` (por defecto `"ssg"`).
+   * En modo **`"ssg"`** (por defecto): solo `src/infrastructure/plantillas/` importa `jinja2`, su entorno usa `StrictUndefined`, los gateways y la CLI reciben `renderizar` por constructor o argumento, y quedan prohibidos `fastapi.templating`, `Jinja2Templates` y `TemplateResponse`.
+   * En modo **`"ssr"`** (opt-in explícito): se permite `fastapi.templating`, `Jinja2Templates` y `TemplateResponse` **únicamente** en `src/infrastructure/fastapi/` o `src/infrastructure/plantillas/`, manteniendo obligatorio `undefined=StrictUndefined`.
+   * En ambos modos, ningún texto literal de `src/` contiene `<!DOCTYPE` ni `<html` (sin distinguir mayúsculas): un documento HTML completo sale de una plantilla con autoescape. Los fragmentos armados en Python escapan cada valor con `html.escape`, que sigue permitido.
 
 ---
 
@@ -982,7 +1000,7 @@ Bajo este paradigma, el equipo de ingeniería y los agentes de IA operan dentro 
 13. **`test_excepciones_validas`:** Exige que cada excepción de `tests/excepciones.py` nombre un test que existe, una ruta que existe y la URL de un issue, sin duplicados (regla 9).
 14. **`test_sin_carpetas_vacias`:** Prohíbe `.gitkeep`, `.keep` y paquetes con solo `__init__.py`, salvo las excepciones declaradas (ver "Carpetas vacías").
 15. **`test_ports_hygiene`:** Exige que `domain/*/ports.py` solo declare `Protocol`/`ABC` (sin `@dataclass`/VOs) y use el sufijo canónico `*Port` (aceptando `*Repository` y `*Gateway` por compatibilidad).
-16. **`test_jinja2_isolation`:** Aplica cuando el proyecto usa Jinja2 o plantillas en FastAPI: exige que `jinja2` solo se importe en `src/infrastructure/plantillas/` y que todo `Environment` o `Template` se cree con `undefined=StrictUndefined`, prohíbe `TemplateResponse`/`Jinja2Templates` y bloquea `<!DOCTYPE`/`<html` literal en `src/` (regla 10).
+16. **`test_jinja2_isolation`:** Aplica cuando el proyecto usa Jinja2 o plantillas en FastAPI, parametrizado por `[tool.architecture] jinja2_mode = "ssg" | "ssr"` en `pyproject.toml` (por defecto `"ssg"`). En `"ssg"` exige aislamiento estricto en `src/infrastructure/plantillas/` y prohíbe `TemplateResponse`/`Jinja2Templates`; en `"ssr"` habilita `fastapi.templating`/`Jinja2Templates`/`TemplateResponse` únicamente en `src/infrastructure/fastapi/` o `src/infrastructure/plantillas/`. En ambos modos exige `undefined=StrictUndefined` y bloquea `<!DOCTYPE`/`<html` literal en `src/` (regla 10).
 17. **`test_no_any_and_no_bare_collections`:** Prohíbe el uso de `Any` y de colecciones sin parametrizar (`list`, `dict`, `set`, `tuple` sin `[...]`) en todo `src/`. `Any` solo se admite en `src/adapters/`, con el motivo en la misma línea: `# any-justified: {motivo}` (regla 7).
 18. **`test_no_absolute_external_paths_in_tests`:** Prohíbe rutas absolutas de una máquina en `tests/`: las pruebas usan `tmp_path` o rutas relativas a la raíz.
 19. **`test_no_unparseable_files`:** Exige que todo `.py` de `src/` y `tests/` se pueda analizar. Las demás reglas omiten lo que no se puede analizar, así que un archivo con un error de sintaxis pasaría sin revisión.
@@ -1002,6 +1020,7 @@ Soporta ejecución humana (`python3 tests/test_clean_design.py`), modo estricto 
 
 ### 5.4. Estándares de Calidad, Trazabilidad & Commits Atómicos
 * **Marco de Referencia:** Alineación con buenas prácticas de calidad de producto (ISO/IEC 25010) y seguridad de la información (ISO/IEC 27001).
+* **Gobernanza Opcional de Licencias / SPDX:** En proyectos que requieran cumplimiento legal o distribución regulada, se habilita de forma opcional el uso de cabeceras `SPDX-License-Identifier` en archivos fuente y la auditoría automatizada de licencias de dependencias (ej. `reuse lint`, `pip-licenses` o `licensecheck`) dentro del pipeline de CI.
 * **Lineamiento de Commits Atómicos (Principio de Responsabilidad Única en Git):**
   * **Una Unidad Lógica por Commit:** Cada commit debe representar un cambio único, autocontenido, indivisible y con propósito claro. Queda estrictamente prohibido agrupar en un único commit features nuevas, refactorizaciones, corrección de bugs no relacionados y ajustes de formato cosmético.
   * **Integridad del Repositorio:** Cada commit individual debe dejar el proyecto en un estado compilable, estable y pasando el 100% de la suite de tests y linters (cero commits con código roto o a medio implementar).
@@ -1027,8 +1046,9 @@ Todos los cambios deben superar el 100% de la siguiente batería de comandos ant
 ruff check .
 ruff format --check .
 
-# 2. Análisis Estático de Tipos Estricto (respeta `pyrightconfig.json`; excluye `tests/` por diseño)
+# 2. Análisis Estático de Tipos Estricto (Pyright sobre src/ y Mypy estricto sobre src/ y tests/)
 pyright src/
+mypy --strict src tests
 
 # 3. Validación de Arquitectura y Guantelete de Restricciones (AST)
 python3 tests/test_architecture.py
@@ -1037,8 +1057,8 @@ python3 tests/test_architecture.py
 python3 tests/test_god_components.py --strict
 python3 tests/test_clean_design.py --strict
 
-# 5. Suite Completa de Pruebas en Pytest (Unit, Integration, E2E y Gauntlet)
-pytest --maxfail=1 --disable-warnings -v
+# 5. Suite Completa de Pruebas en Pytest con Cobertura y Aislamiento de Entorno (env -i)
+scripts/ci.sh   # o: env -i PATH="$PWD/.venv/bin:/usr/bin:/bin" pytest --cov=src --cov-branch --maxfail=1 --disable-warnings -v
 
 # 6. JavaScript del sitio (cuando aplique): lint y pruebas con Node; sin Node, este paso falla
 npm ci --prefix scripts/node
@@ -1057,9 +1077,9 @@ Todo repositorio debe incluir la configuración base alineada con `template/` (`
    ```json
    {
      "include": ["src"],
-     "exclude": ["tests", "venv", "**/__pycache__", "**/node_modules"],
+     "exclude": ["tests", ".venv", "**/__pycache__", "**/node_modules"],
      "venvPath": ".",
-     "venv": "venv",
+     "venv": ".venv",
      "typeCheckingMode": "standard",
      "pythonVersion": "3.10"
    }
@@ -1067,8 +1087,24 @@ Todo repositorio debe incluir la configuración base alineada con `template/` (`
 2. **`.vscode/settings.json`** — alinea Pylance con la misma exclusión:
    ```json
    {
-     "python.analysis.exclude": ["tests", "venv", "**/__pycache__"]
+     "python.analysis.exclude": ["tests", ".venv", "**/__pycache__"]
    }
+   ```
+3. **`pyproject.toml` (`[tool.mypy]`, `[tool.coverage.*]`, `[tool.architecture]`)** — estandariza tipos estrictos, cobertura con ramas y modo Jinja2:
+   ```toml
+   [tool.mypy]
+   strict = true
+   files = ["src", "tests"]
+
+   [tool.coverage.run]
+   branch = true
+   source = ["src"]
+
+   [tool.coverage.report]
+   fail_under = 85 # Umbral sugerido ≥ 85–93%; admite bloqueo monotónico (ratchet) en CI
+
+   [tool.architecture]
+   jinja2_mode = "ssg" # "ssg" (por defecto) o "ssr"
    ```
 
 **Motivación:** Pylance analiza archivos abiertos explícitamente aunque estén en el `exclude` de `pyrightconfig.json`. Sin `.vscode/settings.json`, los archivos de `tests/` emiten falsos positivos en el editor que no existen en CI — por ejemplo, los stubs de SQLAlchemy tipan `Model.__table__` como `FromClause`, por lo que `Model.__table__.create(engine)` se marca como error pese a ser válido en runtime.
