@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 import os
-import tomllib
 from pathlib import Path
 
 import pytest
+import tomllib
 
 from tests.test_architecture import (
     find_project_root,
@@ -295,9 +295,7 @@ def test_verify_jinja2_isolation_ssr_blocks_domain_application_and_adapters(
     target = tmp_path / rel_path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
-        f"# {rel_path}\n"
-        "from fastapi.templating import Jinja2Templates\n"
-        "import jinja2\n",
+        f"# {rel_path}\nfrom fastapi.templating import Jinja2Templates\nimport jinja2\n",
         encoding="utf-8",
     )
 

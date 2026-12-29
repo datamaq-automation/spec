@@ -1051,12 +1051,37 @@ def _jinja2_sin_strict_undefined(tree: ast.AST) -> list[tuple[str, int]]:
     return hallazgos
 
 
+def _read_jinja2_mode(root: Path) -> str:
+    """Lee tool.architecture.jinja2_mode desde pyproject.toml (por defecto 'ssg')."""
+    pyproject = root / "pyproject.toml"
+    if not pyproject.is_file():
+        return "ssg"
+    content = pyproject.read_text(encoding="utf-8")
+    if sys.version_info >= (3, 11):
+        import tomllib
+
+        data = tomllib.loads(content)
+        mode = data.get("tool", {}).get("architecture", {}).get("jinja2_mode", "ssg")
+        return str(mode).lower()
+    section = re.search(r"(?ms)^\[tool\.architecture\]\s*(.*?)(?=^\[|\Z)", content)
+    if section:
+        match = re.search(r'(?m)^\s*jinja2_mode\s*=\s*["\']([^"\']+)["\']', section.group(1))
+        if match:
+            return match.group(1).lower()
+    return "ssg"
+
+
 def verify_jinja2_isolation(root_dir: Path | None = None) -> list[str]:
-    """Regla 10: Jinja2 solo en infrastructure/plantillas/, sin TemplateResponse ni HTML completo en strings."""
+    """Regla 10: Jinja2 aislado en plantillas/ (SSG) o plantillas/ y fastapi/ (SSR), sin HTML inline."""
     root = root_dir or find_project_root()
     src_dir = root / "src"
     if not src_dir.exists():
         return []
+
+    mode = _read_jinja2_mode(root)
+    allowed_prefixes = ("src/infrastructure/plantillas/",)
+    if mode == "ssr":
+        allowed_prefixes = ("src/infrastructure/plantillas/", "src/infrastructure/fastapi/")
 
     exceptions, errors = _load_exceptions(root, "test_jinja2_isolation")
     used: set[tuple[str, str]] = set()
@@ -1080,13 +1105,13 @@ def verify_jinja2_isolation(root_dir: Path | None = None) -> list[str]:
 
     for rel_path, tree in trees if uses_jinja_or_templating else ():
         previos = len(errors)
-        in_plantillas = rel_path.startswith("src/infrastructure/plantillas/")
+        in_allowed = rel_path.startswith(allowed_prefixes)
         for module_name, lineno, _ in extract_imports(tree):
-            if module_name.split(".")[0] == "jinja2" and not in_plantillas:
+            if module_name.split(".")[0] == "jinja2" and not in_allowed:
                 errors.append(
-                    f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' fuera de src/infrastructure/plantillas/."
+                    f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' fuera de {', '.join(allowed_prefixes)}."
                 )
-            if module_name.startswith("fastapi.templating"):
+            if module_name.startswith("fastapi.templating") and (mode != "ssr" or not in_allowed):
                 errors.append(
                     f"[JINJA2 VIOLADO] {rel_path}:{lineno} importa '{module_name}' (prohibido por regla 10)."
                 )
@@ -1101,9 +1126,10 @@ def verify_jinja2_isolation(root_dir: Path | None = None) -> list[str]:
                 "Jinja2Templates",
                 "TemplateResponse",
             ):
-                errors.append(
-                    f"[JINJA2 VIOLADO] {rel_path}:{node.lineno} usa '{_base_name(node)}' (prohibido por regla 10)."
-                )
+                if mode != "ssr" or not in_allowed:
+                    errors.append(
+                        f"[JINJA2 VIOLADO] {rel_path}:{node.lineno} usa '{_base_name(node)}' (prohibido por regla 10)."
+                    )
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 if html_pattern.search(node.value):
                     errors.append(
