@@ -527,7 +527,7 @@ def evaluate_baseline_ratchet(root_dir: Path, total_issues: int) -> list[str]:
     return []
 
 
-def test_no_critical_clean_design_violations():
+def test_no_critical_clean_design_violations() -> None:
     """Pytest: Verifica que no existan violaciones de código muerto ni sobreingeniería."""
     results = scan_clean_design()
     root = Path(results["root_path"])

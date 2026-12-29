@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
-import tomllib
 
 from tests.test_architecture import (
     find_project_root,
@@ -21,6 +21,11 @@ from tests.test_architecture import (
     verify_relative_path_headers,
 )
 from tests.test_clean_design import evaluate_baseline_ratchet, scan_clean_design
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
 
 
 def test_required_template_config_files_exist() -> None:

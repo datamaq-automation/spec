@@ -731,7 +731,7 @@ def verify_relative_path_headers(root_dir: Path | None = None) -> list[str]:
 # ==============================================================================
 
 
-def test_no_hardcoded_secrets():
+def test_no_hardcoded_secrets() -> None:
     """Restricción 1: Prohibido hardcodear contraseñas, tokens y connection strings en código."""
     errors = verify_no_hardcoded_secrets()
     assert not errors, f"\n❌ Se detectaron {len(errors)} secretos hardcodeados:\n\n" + "\n".join(
@@ -739,7 +739,7 @@ def test_no_hardcoded_secrets():
     )
 
 
-def test_no_raw_sql_formatting():
+def test_no_raw_sql_formatting() -> None:
     """Restricción 2: Prohibida concatenación o f-strings en SQL crudo (text()). Riesgo de SQLi."""
     errors = verify_no_raw_sql_formatting()
     assert not errors, (
@@ -748,7 +748,7 @@ def test_no_raw_sql_formatting():
     )
 
 
-def test_no_os_environ_direct_access():
+def test_no_os_environ_direct_access() -> None:
     """Restricción 3: Prohibido acceder a os.environ u os.getenv en src/: el entorno entra por BaseSettings."""
     errors = verify_no_os_environ_direct_access()
     assert not errors, (
@@ -757,7 +757,7 @@ def test_no_os_environ_direct_access():
     )
 
 
-def test_domain_isolation():
+def test_domain_isolation() -> None:
     """Restricción 2: El Core de Dominio no debe depender de frameworks ni I/O."""
     errors = verify_domain_isolation()
     assert not errors, (
@@ -766,7 +766,7 @@ def test_domain_isolation():
     )
 
 
-def test_application_and_adapters_layers():
+def test_application_and_adapters_layers() -> None:
     """Restricción 3: Las capas de Application, Adapters y Thin Controllers deben respetar Clean Architecture."""
     errors = verify_application_and_adapters_layers()
     assert not errors, (
@@ -775,7 +775,7 @@ def test_application_and_adapters_layers():
     )
 
 
-def test_function_return_types():
+def test_function_return_types() -> None:
     """Restricción 4: 100% de funciones en domain y application deben especificar tipo de retorno explícito."""
     errors = verify_function_return_types()
     assert not errors, (
@@ -784,7 +784,7 @@ def test_function_return_types():
     )
 
 
-def test_function_arg_types():
+def test_function_arg_types() -> None:
     """Restricción 5: 100% de parámetros en funciones de domain y application deben tener Type Annotations."""
     errors = verify_function_arg_types()
     assert not errors, f"\n❌ Se detectaron {len(errors)} parámetros sin tipado:\n\n" + "\n".join(
@@ -792,7 +792,7 @@ def test_function_arg_types():
     )
 
 
-def test_init_files_must_be_empty():
+def test_init_files_must_be_empty() -> None:
     """Restricción 6: El 100% de los archivos __init__.py deben tener exactamente 0 bytes."""
     errors = verify_init_files_empty()
     assert not errors, (
@@ -801,7 +801,7 @@ def test_init_files_must_be_empty():
     )
 
 
-def test_no_relative_imports():
+def test_no_relative_imports() -> None:
     """Restricción 7: Todos los imports en src/ deben ser absolutos ('from src...')."""
     errors = verify_no_relative_imports()
     assert not errors, (
@@ -810,7 +810,7 @@ def test_no_relative_imports():
     )
 
 
-def test_no_unstructured_prints():
+def test_no_unstructured_prints() -> None:
     """Restricción 8: Cero uso de print() no estructurado en producción (src/)."""
     errors = verify_no_unstructured_prints()
     assert not errors, f"\n❌ Se detectaron {len(errors)} prints no estructurados:\n\n" + "\n".join(
@@ -818,7 +818,7 @@ def test_no_unstructured_prints():
     )
 
 
-def test_relative_path_headers():
+def test_relative_path_headers() -> None:
     """Restricción 9: Todo archivo .py (excepto __init__.py) debe comenzar con su ruta relativa."""
     errors = verify_relative_path_headers()
     assert not errors, (
@@ -1079,7 +1079,7 @@ def verify_jinja2_isolation(root_dir: Path | None = None) -> list[str]:
         return []
 
     mode = _read_jinja2_mode(root)
-    allowed_prefixes = ("src/infrastructure/plantillas/",)
+    allowed_prefixes: tuple[str, ...] = ("src/infrastructure/plantillas/",)
     if mode == "ssr":
         allowed_prefixes = ("src/infrastructure/plantillas/", "src/infrastructure/fastapi/")
 
@@ -1430,7 +1430,7 @@ def verify_no_unparseable_files(root_dir: Path | None = None) -> list[str]:
     return errors
 
 
-def test_ports_hygiene():
+def test_ports_hygiene() -> None:
     """Higiene de puertos: solo Protocol/ABC y sufijos Repository/Gateway."""
     errors = verify_ports_hygiene()
     assert not errors, f"\n❌ Se detectaron {len(errors)} violaciones en ports.py:\n\n" + "\n".join(
@@ -1438,7 +1438,7 @@ def test_ports_hygiene():
     )
 
 
-def test_jinja2_isolation():
+def test_jinja2_isolation() -> None:
     """Regla 10: Jinja2 solo en infrastructure/plantillas/ y sin HTML completo en strings."""
     errors = verify_jinja2_isolation()
     assert not errors, (
@@ -1447,7 +1447,7 @@ def test_jinja2_isolation():
     )
 
 
-def test_arbol_canonico():
+def test_arbol_canonico() -> None:
     """Regla 9: Todo archivo en src/ y tests/ coincide con el árbol canónico o está en excepciones."""
     errors = verify_arbol_canonico()
     assert not errors, (
@@ -1456,7 +1456,7 @@ def test_arbol_canonico():
     )
 
 
-def test_excepciones_validas():
+def test_excepciones_validas() -> None:
     """Regla 9: Toda excepción en tests/excepciones.py es válida y sin duplicados."""
     errors = verify_excepciones_validas()
     assert not errors, f"\n❌ Se detectaron {len(errors)} excepciones inválidas:\n\n" + "\n".join(
@@ -1464,7 +1464,7 @@ def test_excepciones_validas():
     )
 
 
-def test_sin_carpetas_vacias():
+def test_sin_carpetas_vacias() -> None:
     """Regla 9: Sin .gitkeep/.keep ni paquetes con solo __init__.py salvo excepciones."""
     errors = verify_sin_carpetas_vacias()
     assert not errors, (
@@ -1473,7 +1473,7 @@ def test_sin_carpetas_vacias():
     )
 
 
-def test_no_any_and_no_bare_collections():
+def test_no_any_and_no_bare_collections() -> None:
     """Tipado estricto: prohíbe Any (salvo # any-justified: en src/adapters/) y colecciones sin tipo."""
     errors = verify_no_any_and_no_bare_collections()
     assert not errors, (
@@ -1482,7 +1482,7 @@ def test_no_any_and_no_bare_collections():
     )
 
 
-def test_no_unparseable_files():
+def test_no_unparseable_files() -> None:
     """Todo .py de src/ y tests/ se puede analizar."""
     errors = verify_no_unparseable_files()
     assert not errors, f"\n❌ Se detectaron {len(errors)} archivos ilegibles:\n\n" + "\n".join(
@@ -1490,7 +1490,7 @@ def test_no_unparseable_files():
     )
 
 
-def test_no_absolute_external_paths_in_tests():
+def test_no_absolute_external_paths_in_tests() -> None:
     """Portabilidad: prohíbe literales con rutas absolutas externas en tests/."""
     errors = verify_no_absolute_external_paths_in_tests()
     assert not errors, (
